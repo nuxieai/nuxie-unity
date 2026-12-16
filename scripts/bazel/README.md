@@ -30,9 +30,9 @@ python3 scripts/check.py
 ```
 
 `build` compiles the runtime C# sources for `netstandard2.1`; `test` compiles
-and runs the existing 20 xUnit cases under .NET 8 with the official xUnit runner.
+and runs the xUnit suite under .NET 8 with the official xUnit runner.
 `scripts/check-ios.py` leases an owned iOS simulator and executes all four
-native v3 admission/Journey cases through `//:ios_bridge_test`.
+native Sync publication/spend/event cases through `//:ios_bridge_test`.
 The Kotlin bridge and Swift bridge have direct `//:android_bridge_aar` and
 `//:ios_bridge` targets. Native preparation preserves the UPM Maven coordinates,
 release-component POM scopes, consumer rules and artifact checksums.
@@ -63,28 +63,16 @@ isolated view of installed SDK 36/build-tools 36.0.0 with Java 21. Preparation o
 the native SDK also requires its pinned NDK. `NUXIE_BAZEL_JOBS` limits actions;
 CI uses two. Host Bazel rc files are disabled so they cannot override this policy.
 
-The iOS bridge test executes the native v3 profile verifier and screenless
-Journey through the shipped adapter. It checks forwarded Journey activity and
-actual native completion reports with typed event output values. Signed retired
-v1/v2 schemas and a v3 descriptor signed under the retired domain must produce
-an explicit native authentication failure and no authoritative publication.
-These adapter checks do not qualify rendered form editing or licensed engines.
-The owning `test-ios` frontend starts an ephemeral loopback server and a debug
-unified-log stream for its selected simulator, forwards the endpoint into the
-XCTest process, and always runs the integration tests afresh. Compile actions
-still use the shared Bazel cache. The server handles the native SDK's compressed
-batches, authority headers, and quoted profile ETag without replacing its parser,
-verifier, persistence or Journey executor.
-
-Each vector uses a fresh API key/customer and finishes native shutdown before
-another vector begins. Rejection requires the real native authentication error
-site/category, actual XCTest PID, and unified-log event time after that customer's
-exact profile was delivered. Privacy redaction retains the authentication class;
-these checks do not distinguish its detailed error code. The server independently
-checks ordered Journey activities/native ingest and exact typed run outputs
-against the signed fixture manifest. It retains raw logs, request/body hashes,
-original signed profiles, producer receipt and consumer source identity under
-`.native/test-evidence/ios-v3/<unique-run>/`, even when a check fails.
+The iOS bridge test executes the native Sync API client, `Nux` + `NuxMachine`
+linking, and Ed25519 publication manifest verifier through the shipped adapter.
+It verifies `configure`, `identify`, `getIdentity`, `hasFeature`,
+`refreshFeatures`, idempotent `spendFeature` + refusal, gzipped `/v1/events`
+and counted `/v1/sync` event delivery with typed properties, `navigate`,
+`dismiss`, `reset`, and `shutdown`. Valid Ed25519-signed publications cache
+their `published.tag` across `/v1/sync` rounds, while unsigned, tampered, and
+cross-experience-substituted publications are dropped by the native verifier
+without caching their tags. Evidence is retained under
+`.native/test-evidence/ios-sync/<unique-run>/`.
 
 For a check that builds both Apple configurations, set
 `NUXIE_IOS_DEBUG_ARTIFACTS=/absolute/debug/sdk-artifacts.json` and

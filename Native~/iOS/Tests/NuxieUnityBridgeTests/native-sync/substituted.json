@@ -1,0 +1,26 @@
+{
+  "tag": "pub-sync-substituted-v1",
+  "experiences": [
+    {
+      "experience": "exp_other",
+      "version": "ver_1",
+      "manifestBytesBase64": "eyJhc3NldHMiOlt7ImNvbnRlbnRUeXBlIjoiYXBwbGljYXRpb24vb2N0ZXQtc3RyZWFtIiwia2V5IjoibnV4L2Fzc2V0cy9zaGEyNTYvY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjYyIsImtpbmQiOiJzaGFkZXIiLCJwYXRoIjoiZnguc2hhZGVyIiwic2hhMjU2IjoiY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjYyIsInNpemVCeXRlcyI6NjR9XSwiYnVpbGRJZCI6ImJsZF9zaGFyZWRfMSIsImVudmlyb25tZW50IjoibGl2ZSIsImV4cGVyaWVuY2VJZCI6ImV4cF9zaGFyZWQiLCJleHBlcmllbmNlVmVyc2lvbklkIjoidmVyXzEiLCJwbGFuIjp7ImtleSI6Im51eC9wbGFuL3NoYTI1Ni9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhLmJpbiIsInNoYTI1NiI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJzaXplQnl0ZXMiOjEyOH0sInNjaGVtYSI6Im51eGllLm51eC1wdWJsaWNhdGlvbi52MSIsInZlcnNpb25OdW1iZXIiOjF9",
+      "signature": {
+        "schema": "nux.signature.v1",
+        "manifestSha256": "1bac0040c2cf95b2fddeedeadd360d0117c5001d6e0b9517eb3f3ae51fa78c22",
+        "signatures": [
+          {
+            "algorithm": "ed25519",
+            "keyId": "TEST_ONLY_DEV_KEYPAIR",
+            "signedAt": "2026-12-14T12:00:00Z",
+            "signature": "S4ylwQhZyMW9Kki/sBMLRdz8/JcX8n5p0ivz12fR+DBXAJ0ujVjjb0xfiNc8FPj8sANcJlqarLgjMdZXXH2kBA=="
+          }
+        ]
+      }
+    }
+  ],
+  "counted_events": [
+    "wrapper_sync_counted_probe"
+  ],
+  "asset_base_url": "https://wrapper-sync.nuxie.test/"
+}

@@ -30,7 +30,7 @@ python3 scripts/prepare-native.py
 python3 scripts/pack.py
 ```
 
-The pack command also stages `.native/package`, which the example references. Do not install the repository root as a local package: it contains the example project itself. Open `ExampleProject` in Unity Hub, or use **Window → Package Manager → Install package from tarball** and select [`com.nuxie.unity-1.0.0.tgz`](https://github.com/nuxieai/nuxie-unity/releases/download/v1.0.0/com.nuxie.unity-1.0.0.tgz).
+The pack command also stages `.native/package`, which the example references. Do not install the repository root as a local package: it contains the example project itself. Open `ExampleProject` in Unity Hub, or use **Window → Package Manager → Install package from tarball** and select [`com.nuxie.unity-0.11.0.tgz`](https://github.com/nuxieai/nuxie-unity/releases/download/v0.11.0/com.nuxie.unity-0.11.0.tgz).
 
 Nuxie is one UPM package, `com.nuxie.unity`. It declares its managed dependencies and carries prepared Android artifacts. The iOS export hook adds the pinned native Swift package. You do not manually edit AppDelegate or replace your Android Activity.
 
@@ -57,7 +57,7 @@ public static class GameServices
 }
 ```
 
-Use public platform keys from the same Nuxie app. Workspace secrets belong on your server. Production, warning logging, device locale and native billing are the defaults.
+Use public platform keys from the same Nuxie app. Workspace secrets belong on your server. Production, warning logging, Experiences enabled, and native billing are the defaults.
 
 Inspector-first projects can create a **Nuxie Settings** asset and assign it to **Nuxie Bootstrap**. Both paths use the same client. Equivalent concurrent setup calls share initialization; conflicting options require explicit shutdown. Scene changes preserve the session. While attached, the callback dispatcher enables `Application.runInBackground` so native overlay callbacks can reach C#; shutdown restores the previous setting. Your game still owns pause, audio and input behavior.
 
@@ -74,8 +74,6 @@ await Nuxie.Client.ResetAsync();
 ```
 
 Account changes invalidate observations from the previous customer. A delayed query for an old identity cannot become the new player's access.
-
-`SetLocaleAsync("fr_FR")` overrides the locale; `SetLocaleAsync(null)` returns to the device setting. The change follows the native SDK's next profile synchronization. It does not promise an immediate refresh.
 
 ## Observe access without polling
 
@@ -110,42 +108,41 @@ public sealed class PremiumAccess : MonoBehaviour
 
 Use the optional **Nuxie Feature Gate** component for Inspector-configured Unknown, Allowed and Denied events. Disabling a component stops its observation; it does not shut down Nuxie.
 
-## Query a specific entity
+## Query and refresh feature access
 
 ```csharp
 var access = await Nuxie.Client.HasFeatureAsync("energy", new FeatureQuery {
-    EntityId = "character-7",
     RequiredBalance = 1,
-    Policy = FeatureQueryPolicy.Remote
+    Refresh = true
 });
+var all = await Nuxie.Client.RefreshFeaturesAsync();
 ```
 
-Queries default to cache-first. Request remote authority explicitly when needed. An entity can use only its assigned grants; it does not borrow another entity's balance. Scoped results do not overwrite the global Feature snapshot.
+Queries read cached `facts` immediately when `Refresh` is `false` and the snapshot is current. Set `Refresh = true` or call `RefreshFeaturesAsync()` to force a fresh sync.
 
 ## Spend once, retry safely
 
 ```csharp
-var receipt = await Nuxie.Client.ConsumeFeatureAsync("energy", new FeatureCommand {
-    Quantity = 1,
-    EntityId = "character-7",
-    OperationId = savedActionId
+var result = await Nuxie.Client.SpendFeatureAsync("energy", new FeatureSpend {
+    Amount = 1,
+    Operation = savedActionId
 });
 
-if (receipt.Accepted)
+if (result.Spent)
 {
     // Execute or resume the game action associated with savedActionId.
 }
 ```
 
-Persist an operation ID with the game action and reuse it for retries. A new ID means a new spend. Native handles durable delivery; your game must also make its resulting action idempotent.
+Persist an operation ID with the game action and reuse it for retries. A new ID means a new spend. Native handles idempotent `POST /v1/spend` delivery; your game must also make its resulting action idempotent.
 
-Check **Accepted**, not Active: spending the last unit can succeed while leaving zero balance and inactive access. The receipt preserves the original operation, customer, Feature, quantity, decision timestamp and replay indicator. Older native journal receipts can have a null timestamp. Quantities and required balances must be positive integers no greater than 2^53−1; balances remain doubles.
+Check **Spent** and inspect **Reason** (for example, `"not_enough"`) when a spend is refused. `Amount` and `RequiredBalance` must be positive integers; `Balance` is an exact integer.
 
 ## Respond to authored actions
 
-Subscribe with `Nuxie.Client.SubscribeAppAction(action => ...)`, and dispose the subscription when its owner is disabled. The action contains its authored name and payload plus Experience and Journey context. Use it to route to your own game UI or start application work.
+Subscribe with `Nuxie.Client.SubscribeAppAction(action => ...)`, and dispose the subscription when its owner is disabled. The action contains its authored name, payload, and `ExperienceRef` (`ExperienceId` and `ExperienceVersion`). Use it to route to your own game UI or start application work.
 
-`SubscribeActivity` delivers native lifecycle telemetry. `DismissAsync()` awaits native dismissal. Nuxie does not change `Time.timeScale`, mute audio or choose your input policy. The Lab tracks `screen_shown` / `screen_dismissed` activity and `revealing_screen_id` to preserve your existing pause state through a native screen stack.
+`NavigateAsync(url)` routes a deep link to a currently presented Experience. `DismissAsync()` awaits native dismissal. Nuxie does not change `Time.timeScale`, mute audio or choose your input policy.
 
 ## Choose who owns checkout
 

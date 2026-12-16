@@ -25,7 +25,7 @@ CONTROL_NAMES = {'BUILD', 'MODULE', 'WORKSPACE', 'WORKSPACE.bazel', 'MODULE.baze
                  'CMakeLists.txt', 'gradlew', 'gradlew.bat', 'gradle.properties', 'gradle-wrapper.properties',
                  'gradle-wrapper.jar', 'libs.versions.toml', 'build.gradle', 'build.gradle.kts', 'settings.gradle',
                  'settings.gradle.kts', 'project.pbxproj', 'contents.xcworkspacedata', 'NATIVE-PINS.json',
-                 'artifact.json', 'artifact-set.json', 'android-toolchain.properties', 'Gemfile', 'Gemfile.lock', 'Podfile', 'Podfile.lock'}
+                 'artifact.json', 'artifact-set.json', 'machine-artifact.json', 'android-toolchain.properties', 'Gemfile', 'Gemfile.lock', 'Podfile', 'Podfile.lock'}
 
 
 def unique_object(pairs):

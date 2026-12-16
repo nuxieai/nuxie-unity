@@ -9,8 +9,6 @@ namespace Nuxie.Unity
     public enum NuxieLogLevel { Warning, Debug, Info, Error, None }
     public enum NuxieStatusKind { Unconfigured, Configuring, Configured, Failed }
     public enum FeatureStateKind { Unknown, Reconciling, Ready }
-    public enum FeatureQueryPolicy { CacheFirst, Remote }
-    public enum FeatureType { Boolean, Metered, CreditSystem }
     public sealed class NuxieException : Exception
     {
         public string Code { get; }
@@ -22,7 +20,7 @@ namespace Nuxie.Unity
         public string AndroidApiKey { get; set; }
         public NuxieEnvironment Environment { get; set; }
         public NuxieLogLevel LogLevel { get; set; } = NuxieLogLevel.Warning;
-        public string LocaleIdentifier { get; set; }
+        public bool ExperiencesEnabled { get; set; } = true;
         public NuxieBilling Billing { get; set; } = NuxieBilling.Native;
     }
     public sealed class IdentityOptions
@@ -32,21 +30,19 @@ namespace Nuxie.Unity
     }
     public sealed class FeatureQuery
     {
-        public string EntityId { get; set; }
-        public double RequiredBalance { get; set; } = 1;
-        public FeatureQueryPolicy Policy { get; set; }
+        public int RequiredBalance { get; set; } = 1;
+        public bool Refresh { get; set; }
     }
-    public sealed class FeatureCommand
+    public sealed class FeatureSpend
     {
-        public string EntityId { get; set; }
-        public string OperationId { get; set; }
-        public double Quantity { get; set; } = 1;
+        public int Amount { get; set; } = 1;
+        public string Operation { get; set; }
     }
     public sealed class NuxieStatus
     {
         public NuxieStatusKind State { get; }
         public NuxieException Error { get; }
-        public string WrapperVersion => "1.0.0";
+        public string WrapperVersion => "0.11.0";
         public string NativeVersion { get; }
         public NuxieStatus(NuxieStatusKind state, string nativeVersion = null, NuxieException error = null)
         { State = state; NativeVersion = nativeVersion; Error = error; }
@@ -61,15 +57,22 @@ namespace Nuxie.Unity
     }
     public sealed class FeatureAccess : IEquatable<FeatureAccess>
     {
+        public string FeatureId { get; }
         public bool Allowed { get; }
+        public bool IsMetered { get; }
         public bool Unlimited { get; }
-        public double? Balance { get; }
-        public FeatureType Type { get; }
-        public FeatureAccess(bool allowed, bool unlimited, double? balance, FeatureType type)
-        { Allowed = allowed; Unlimited = unlimited; Balance = balance; Type = type; }
-        public bool Equals(FeatureAccess other) => other != null && Allowed == other.Allowed && Unlimited == other.Unlimited && Balance == other.Balance && Type == other.Type;
+        public int? Balance { get; }
+        public long? EndsAtMs { get; }
+        public long? StaleAtMs { get; }
+        public bool HasAccess => Allowed;
+        public bool HasBalance => Unlimited || (Balance ?? 0) > 0;
+        public FeatureAccess(string featureId, bool allowed, bool isMetered = false, bool unlimited = false,
+            int? balance = null, long? endsAtMs = null, long? staleAtMs = null)
+        { FeatureId = featureId; Allowed = allowed; IsMetered = isMetered; Unlimited = unlimited; Balance = balance; EndsAtMs = endsAtMs; StaleAtMs = staleAtMs; }
+        public bool CanAfford(int requiredBalance = 1) => Allowed && (!IsMetered || Unlimited || (Balance ?? 0) >= Math.Max(1, requiredBalance));
+        public bool Equals(FeatureAccess other) => other != null && FeatureId == other.FeatureId && Allowed == other.Allowed && IsMetered == other.IsMetered && Unlimited == other.Unlimited && Balance == other.Balance && EndsAtMs == other.EndsAtMs && StaleAtMs == other.StaleAtMs;
         public override bool Equals(object other) => Equals(other as FeatureAccess);
-        public override int GetHashCode() => (Allowed, Unlimited, Balance, Type).GetHashCode();
+        public override int GetHashCode() => (FeatureId, Allowed, IsMetered, Unlimited, Balance, EndsAtMs, StaleAtMs).GetHashCode();
     }
     public sealed class FeatureSnapshot
     {
@@ -87,29 +90,23 @@ namespace Nuxie.Unity
         public FeatureAccess Access { get; }
         public FeatureState(FeatureStateKind state, FeatureAccess access) { State = state; Access = access; }
     }
-    public sealed class FeatureConsumption
+    public sealed class SpendResult
     {
-        public string CustomerId { get; }
         public string FeatureId { get; }
-        public string OperationId { get; }
-        public double? OccurredAtMs { get; }
-        public double Quantity { get; }
-        public bool Accepted { get; }
-        public string Code { get; }
-        public double? Balance { get; }
+        public string Operation { get; }
+        public int Amount { get; }
+        public bool Spent { get; }
+        public string Reason { get; }
+        public int Balance { get; }
         public bool Unlimited { get; }
-        public bool Active { get; }
-        public bool IdempotentReplay { get; }
-        public FeatureConsumption(string customerId, string featureId, string operationId, double? occurredAtMs,
-            double quantity, bool accepted, string code, double? balance, bool unlimited, bool active, bool replay)
-        { CustomerId = customerId; FeatureId = featureId; OperationId = operationId; OccurredAtMs = occurredAtMs; Quantity = quantity; Accepted = accepted; Code = code; Balance = balance; Unlimited = unlimited; Active = active; IdempotentReplay = replay; }
+        public SpendResult(string featureId, string operation, int amount, bool spent, string reason, int balance, bool unlimited)
+        { FeatureId = featureId; Operation = operation; Amount = amount; Spent = spent; Reason = reason; Balance = balance; Unlimited = unlimited; }
     }
     public sealed class ExperienceRef
     {
         public string ExperienceId { get; }
         public string ExperienceVersion { get; }
-        public string JourneyId { get; }
-        public ExperienceRef(string id, string version, string journey) { ExperienceId = id; ExperienceVersion = version; JourneyId = journey; }
+        public ExperienceRef(string id, string version = null) { ExperienceId = id; ExperienceVersion = version; }
     }
     public sealed class AppAction
     {
@@ -117,17 +114,6 @@ namespace Nuxie.Unity
         public IReadOnlyDictionary<string, object> Payload { get; }
         public ExperienceRef Experience { get; }
         internal AppAction(string name, IReadOnlyDictionary<string, object> payload, ExperienceRef experience) { Name = name; Payload = payload; Experience = experience; }
-    }
-    public sealed class NuxieActivity
-    {
-        public string Id { get; }
-        public string Name { get; }
-        public int SchemaVersion { get; }
-        public double TimestampMs { get; }
-        public double ReceivedAtMs { get; }
-        public IReadOnlyDictionary<string, object> Properties { get; }
-        internal NuxieActivity(string id, string name, int schema, double time, double received, IReadOnlyDictionary<string, object> properties)
-        { Id = id; Name = name; SchemaVersion = schema; TimestampMs = time; ReceivedAtMs = received; Properties = properties; }
     }
     public sealed class StoreProduct
     {

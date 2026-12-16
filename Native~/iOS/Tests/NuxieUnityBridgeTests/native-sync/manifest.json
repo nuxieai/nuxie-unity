@@ -1,0 +1,49 @@
+{
+  "nativeIOSRevision": "7366c7cac09ba0b0cade666b357fb02a5bb356c0",
+  "nativeAndroidRevision": "bc7cadb0c93dc22c326ee4acdaa864326af1ca95",
+  "sourceRepository": "https://github.com/nuxieai/nuxie-ios.git",
+  "source": "fixtures/signing/published-experience-admission.json",
+  "sourceSha256": "6d1b5eb6724bffb8ba9d1f790d492920db2b07837c8e1e340c9d701c4f028682",
+  "countedEvent": "wrapper_sync_counted_probe",
+  "edgeEvent": "wrapper_sync_edge_probe",
+  "probeProperties": {
+    "probeNumber": 42,
+    "probeText": "native-sync-wrapper",
+    "probeBoolean": true
+  },
+  "initialBalance": 10,
+  "cases": [
+    {
+      "name": "accepted",
+      "sourceCase": "valid_signed_entry",
+      "tag": "pub-sync-accepted-v1",
+      "admitted": true,
+      "file": "accepted.json",
+      "sha256": "b222eebe2ce7c8e8824dc15de9d6bac1805ba5b8e5c927454cd045b25c97981e"
+    },
+    {
+      "name": "unsigned",
+      "sourceCase": "unsigned_entry_rejected_at_wire_decode",
+      "tag": "pub-sync-unsigned-v1",
+      "admitted": false,
+      "file": "unsigned.json",
+      "sha256": "1cf5fa13f5273b61748ba182c7caf93e760d2bcb9ac1b118b36e93fd7e3db17f"
+    },
+    {
+      "name": "tampered",
+      "sourceCase": "tampered_manifest_bytes_rejected",
+      "tag": "pub-sync-tampered-v1",
+      "admitted": false,
+      "file": "tampered.json",
+      "sha256": "ad5005c9cd44f2a7325ad955389710d7539304435179828a7197dfc4da6a5a04"
+    },
+    {
+      "name": "substituted",
+      "sourceCase": "cross_experience_substitution_rejected",
+      "tag": "pub-sync-substituted-v1",
+      "admitted": false,
+      "file": "substituted.json",
+      "sha256": "31275f3fd08ce6e9c32058f4d6ca5c630cd718311605d1bf1050afe62b8fddc3"
+    }
+  ]
+}

@@ -25,7 +25,7 @@ namespace Nuxie.Unity.Tests
             Calls.Add(method);
             if (method == "configure") { Configuration = Wire.Object((string)args["configuration"]); Session = (string)Configuration["session"]; }
             if (Handler != null) return Handler(method,args);
-            return Task.FromResult(method == "configure" ? Wire.Encode(new JObject { ["contract"] = 1, ["session"] = Session, ["nativeVersion"] = "test", ["snapshot"] = Snapshot() }) : method == "identify" || method == "reset" ? Wire.Encode(Snapshot("1","1","ready")) : null);
+            return Task.FromResult(method == "configure" ? Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = Session, ["nativeVersion"] = "0.11.0", ["snapshot"] = Snapshot() }) : method == "identify" || method == "reset" ? Wire.Encode(Snapshot("1","1","ready")) : null);
         }
     }
     public sealed class ClientTests
@@ -37,8 +37,8 @@ namespace Nuxie.Unity.Tests
             var c = new Client(t); var options = Options(); var first = c.ConfigureAsync(options);
             Assert.Same(first,c.ConfigureAsync(Options())); options.IosApiKey = "changed";
             await Assert.ThrowsAsync<NuxieException>(() => c.ConfigureAsync(options));
-            completion.SetResult(Wire.Encode(new JObject { ["contract"] = 1,["session"] = t.Session,["nativeVersion"] = "test",["snapshot"] = FakeTransport.Snapshot() }));
-            await first; Assert.Equal(NuxieStatusKind.Configured,c.Status.State); Assert.Single(t.Calls);
+            completion.SetResult(Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion,["session"] = t.Session,["nativeVersion"] = "0.11.0",["snapshot"] = FakeTransport.Snapshot() }));
+            await first; Assert.Equal(NuxieStatusKind.Configured,c.Status.State); Assert.Equal("0.11.0",c.Status.WrapperVersion); Assert.Single(t.Calls);
         }
         [Fact] public async Task SetupObserverCanReenterAndFailureCanRetry()
         {
@@ -61,8 +61,8 @@ namespace Nuxie.Unity.Tests
         {
             var t = new FakeTransport(); var c = new Client(t); await c.ConfigureAsync(Options());
             var pending = new TaskCompletionSource<string>(); t.Handler = (m,a) => m == "hasFeature" ? pending.Task : Task.FromResult(Wire.Encode(FakeTransport.Snapshot("1","1","ready")));
-            var read = c.HasFeatureAsync("energy",new FeatureQuery { EntityId = "a" }); await c.ResetAsync();
-            pending.SetResult("{\"allowed\":true,\"unlimited\":false,\"balance\":1,\"type\":\"metered\"}");
+            var read = c.HasFeatureAsync("energy",new FeatureQuery { RequiredBalance = 1, Refresh = true }); await c.ResetAsync();
+            pending.SetResult("{\"featureId\":\"energy\",\"allowed\":true,\"isMetered\":true,\"unlimited\":false,\"balance\":1,\"endsAtMs\":null,\"staleAtMs\":null}");
             var error = await Assert.ThrowsAsync<NuxieException>(() => read); Assert.Equal("staleOperation",error.Code);
         }
         [Fact] public async Task ShutdownSettlesPendingReadsBeforeNativeShutdownCompletes()
@@ -103,6 +103,7 @@ namespace Nuxie.Unity.Tests
             await c.ConfigureAsync(options);
             Assert.Equal(mode,(string)t.Configuration["purchaseHandlingMode"]);
             Assert.Equal(external,(bool)t.Configuration["externalBilling"]);
+            Assert.True((bool)t.Configuration["experiencesEnabled"]);
         }
         [Fact] public async Task DuplicatePurchaseCallbacksStartOnlyOneCheckout()
         {
@@ -147,18 +148,33 @@ namespace Nuxie.Unity.Tests
             Assert.Equal(FeatureStateKind.Ready,c.Features.State);
             Assert.Equal(2UL,c.Features.Revision);
         }
-        [Theory] [InlineData(0)] [InlineData(-1)] [InlineData(0.5)] [InlineData(9007199254740992d)]
-        public async Task InvalidQuantityNeverReachesNative(double quantity)
+        [Theory] [InlineData(0)] [InlineData(-1)] [InlineData(-42)]
+        public async Task InvalidSpendAmountNeverReachesNative(int amount)
         {
             var t = new FakeTransport(); var c = new Client(t); await c.ConfigureAsync(Options());
-            await Assert.ThrowsAsync<NuxieException>(() => c.ConsumeFeatureAsync("energy",new FeatureCommand { Quantity = quantity, OperationId = "op" })); Assert.Single(t.Calls);
+            await Assert.ThrowsAsync<NuxieException>(() => c.SpendFeatureAsync("energy",new FeatureSpend { Amount = amount, Operation = "op" })); Assert.Single(t.Calls);
         }
-        [Fact] public async Task LastUnitReceiptPreservesOriginalDecision()
+        [Fact] public async Task SpendResultPreservesAuthoritativeOutcomeAndRefusal()
         {
             var t = new FakeTransport(); var c = new Client(t); await c.ConfigureAsync(Options());
-            t.Handler = (m,a) => Task.FromResult("{\"customerId\":\"player\",\"featureId\":\"energy\",\"operationId\":\"turn-7\",\"quantity\":1,\"accepted\":true,\"balance\":0,\"active\":false,\"unlimited\":false,\"idempotentReplay\":true,\"occurredAtMs\":1789320000000,\"code\":\"consumed\"}");
-            var r = await c.ConsumeFeatureAsync("energy",new FeatureCommand { OperationId = "turn-7" });
-            Assert.True(r.Accepted); Assert.False(r.Active); Assert.True(r.IdempotentReplay); Assert.Equal(1789320000000,r.OccurredAtMs); Assert.Equal("player",r.CustomerId);
+            t.Handler = (m,a) => Task.FromResult("{\"featureId\":\"energy\",\"operation\":\"turn-7\",\"amount\":1,\"spent\":true,\"reason\":null,\"balance\":0,\"unlimited\":false}");
+            var r = await c.SpendFeatureAsync("energy",new FeatureSpend { Amount = 1, Operation = "turn-7" });
+            Assert.True(r.Spent); Assert.Null(r.Reason); Assert.Equal(0,r.Balance); Assert.Equal("energy",r.FeatureId); Assert.Equal("turn-7",r.Operation);
+            t.Handler = (m,a) => Task.FromResult("{\"featureId\":\"energy\",\"operation\":\"turn-8\",\"amount\":5,\"spent\":false,\"reason\":\"not_enough\",\"balance\":0,\"unlimited\":false}");
+            var denied = await c.SpendFeatureAsync("energy",new FeatureSpend { Amount = 5, Operation = "turn-8" });
+            Assert.False(denied.Spent); Assert.Equal("not_enough",denied.Reason); Assert.Equal(0,denied.Balance);
+        }
+        [Fact] public async Task RefreshFeaturesAndNavigateUseSyncContract()
+        {
+            var t = new FakeTransport(); var c = new Client(t); await c.ConfigureAsync(Options());
+            t.Handler = (m,a) => m == "refreshFeatures"
+                ? Task.FromResult("{\"all\":{\"pro\":{\"featureId\":\"pro\",\"allowed\":true,\"isMetered\":false,\"unlimited\":false,\"balance\":null,\"endsAtMs\":1797242087000,\"staleAtMs\":null}}}")
+                : Task.FromResult("{\"handled\":true}");
+            var all = await c.RefreshFeaturesAsync();
+            Assert.True(all["pro"].Allowed);
+            Assert.False(all["pro"].IsMetered);
+            Assert.Equal(1797242087000L, all["pro"].EndsAtMs);
+            Assert.True(await c.NavigateAsync("https://app.example/paywall"));
         }
         [Fact] public async Task FeatureObserversIgnoreUnrelatedUpdatesAndDispose()
         {
@@ -171,8 +187,8 @@ namespace Nuxie.Unity.Tests
         {
             var t = new FakeTransport(); var c = new Client(t); await c.ConfigureAsync(Options()); int errors = 0; AppAction action = null;
             c.SubscribeErrors(e => errors++); c.SubscribeAppAction(a => throw new Exception("listener")); c.SubscribeAppAction(a => action = a);
-            t.Emit("appAction",JObject.Parse("{\"name\":\"continue\",\"payload\":{\"source\":\"lab\"},\"experience\":{\"experienceId\":\"exp\"}}"));
-            Assert.Equal(1,errors); Assert.Equal("continue",action.Name); Assert.Equal("lab",action.Payload["source"]);
+            t.Emit("appAction",JObject.Parse("{\"name\":\"continue\",\"payload\":{\"source\":\"lab\"},\"experience\":{\"experienceId\":\"exp\",\"experienceVersion\":\"v1\"}}"));
+            Assert.Equal(1,errors); Assert.Equal("continue",action.Name); Assert.Equal("lab",action.Payload["source"]); Assert.Equal("exp",action.Experience.ExperienceId); Assert.Equal("v1",action.Experience.ExperienceVersion);
             Assert.Throws<NotSupportedException>(() => ((IDictionary<string,object>)action.Payload).Add("bad",true));
         }
         [Fact] public async Task CyclicPropertiesFailBeforeDispatch()

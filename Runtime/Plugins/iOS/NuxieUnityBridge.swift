@@ -6,6 +6,8 @@ import Combine
 import Nuxie
 #endif
 
+private let bridgeContractVersion = 2
+
 @objc(NuxieUnityBridge)
 public final class NuxieUnityBridge: NSObject {
   @objc public var emit: ((String) -> Void)?
@@ -54,7 +56,7 @@ public final class NuxieUnityBridge: NSObject {
         switch method {
         case "configure":
           let input = try object(arguments["configuration"])
-          guard input["contract"] as? Int == 1 else { throw failure("incompatibleBridge", "Rebuild the app with the matching Nuxie native module") }
+          guard input["contract"] as? Int == bridgeContractVersion else { throw failure("incompatibleBridge", "Rebuild the app with the matching Nuxie native module") }
           let session = try required(input, "session")
           let apiKey = try required(input, "apiKey")
           var keyInput = input; keyInput.removeValue(forKey: "session")
@@ -76,7 +78,7 @@ public final class NuxieUnityBridge: NSObject {
           case "none": config.logLevel = .none
           default: config.logLevel = .warning
           }
-          config.localeIdentifier = input["localeIdentifier"] as? String
+          config.experiencesEnabled = (input["experiencesEnabled"] as? Bool) ?? true
           config.purchaseHandlingMode = input["purchaseHandlingMode"] as? String == "observer" ? .observer : .full
           config.purchaseDelegate = input["externalBilling"] as? Bool == true ? self.purchases : nil
 #if DEBUG
@@ -85,14 +87,14 @@ public final class NuxieUnityBridge: NSObject {
           }
 #endif
           sdk.delegate = self.delegate
-          if sdk.isSetup { try sdk.setPurchaseDelegate(config.purchaseDelegate) }
+          if sdk.isSetup { sdk.setPurchaseDelegate(config.purchaseDelegate) }
           else { try sdk.setup(with: config) }
           Self.configurationKey = key
           self.snapshotSubscription = sdk.features.$snapshot.sink { [weak self] value in
             guard let self else { return }
             self.send("features", self.snapshot(value))
           }
-          resolve(try encode(["contract": 1, "session": session, "nativeVersion": sdk.version,
+          resolve(try encode(["contract": bridgeContractVersion, "session": session, "nativeVersion": sdk.version,
             "snapshot": self.snapshot(sdk.features.snapshot)]))
         case "shutdown":
           self.snapshotSubscription?.cancel()
@@ -106,26 +108,38 @@ public final class NuxieUnityBridge: NSObject {
           sdk.identify(try required(arguments, "customerId"), userProperties: options["properties"] as? [String: Any],
             userPropertiesSetOnce: options["propertiesSetOnce"] as? [String: Any])
           resolve(try encode(self.snapshot(sdk.features.snapshot)))
-        case "reset": sdk.reset(keepAnonymousId: false); resolve(try encode(self.snapshot(sdk.features.snapshot)))
-        case "getIdentity": resolve(try encode(["distinctId": sdk.getDistinctId(), "anonymousId": sdk.getAnonymousId(), "isIdentified": sdk.isIdentified]))
-        case "setLocaleIdentifier": try await sdk.setLocaleIdentifier(arguments["locale"] as? String); resolve(nil)
-        case "trigger": sdk.trigger(try required(arguments, "event"), properties: try object(arguments["properties"])); resolve(nil)
-        case "dismiss": await sdk.dismiss(); resolve(nil)
+        case "reset":
+          await sdk.reset()
+          resolve(try encode(self.snapshot(sdk.features.snapshot)))
+        case "getIdentity":
+          resolve(try encode(["distinctId": sdk.getDistinctId(), "anonymousId": sdk.getAnonymousId(), "isIdentified": sdk.isIdentified]))
+        case "trigger":
+          sdk.trigger(try required(arguments, "event"), properties: try object(arguments["properties"]))
+          resolve(nil)
+        case "dismiss":
+          await sdk.dismiss()
+          resolve(nil)
+        case "navigate":
+          let rawUrl = try required(arguments, "url")
+          guard let url = URL(string: rawUrl) else { throw failure("invalidArgument", "Invalid navigation URL") }
+          resolve(try encode(["handled": sdk.navigate(to: url)]))
         case "hasFeature":
           let options = try object(arguments["options"])
           let access = try await sdk.hasFeature(try required(arguments, "featureId"),
-            requiredBalance: options["requiredBalance"] as? Double ?? 1, entityId: options["entityId"] as? String,
-            policy: options["policy"] as? String == "remote" ? .remote : .cacheFirst)
+            requiredBalance: try positiveInt(options["requiredBalance"], defaultValue: 1),
+            refresh: options["refresh"] as? Bool ?? false)
           resolve(try encode(featureAccessDictionary(access)))
-        case "consumeFeature":
+        case "spendFeature":
           let options = try object(arguments["options"])
-          let result = try await sdk.consumeFeature(try required(arguments, "featureId"),
-            quantity: options["quantity"] as? Double ?? 1, operationId: try required(options, "operationId"),
-            entityId: options["entityId"] as? String)
-          resolve(try encode(["customerId": result.customerId, "featureId": result.featureId, "occurredAtMs": nuxieNullable(result.occurredAtMs),
-            "operationId": result.operationId, "accepted": result.accepted, "code": result.code,
-            "quantity": result.quantity, "balance": nuxieNullable(result.balance), "unlimited": result.unlimited,
-            "active": result.active, "idempotentReplay": result.idempotentReplay]))
+          let result = try await sdk.spendFeature(try required(arguments, "featureId"),
+            amount: try positiveInt(options["amount"], defaultValue: 1),
+            operation: try required(options, "operation"))
+          resolve(try encode(["featureId": result.featureId, "operation": result.operation, "amount": result.amount,
+            "spent": result.spent, "reason": nuxieNullable(result.reason), "balance": result.balance,
+            "unlimited": result.unlimited]))
+        case "refreshFeatures":
+          let refreshed = try await sdk.refreshFeatures()
+          resolve(try encode(["all": refreshed.mapValues(featureAccessDictionary)]))
         case "restorePurchases":
           let result = await sdk.restorePurchases()
           switch result {
@@ -156,6 +170,16 @@ private func failure(_ code: String, _ message: String) -> NSError {
 private func required(_ object: [String: Any], _ key: String) throws -> String {
   guard let value = object[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
     throw failure("invalidArgument", "Missing or empty \(key)")
+  }
+  return value
+}
+private func positiveInt(_ raw: Any?, defaultValue: Int) throws -> Int {
+  guard let raw, !(raw is NSNull) else { return defaultValue }
+  if let number = raw as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+    throw failure("invalidArgument", "Expected a positive integer")
+  }
+  guard let value = raw as? Int, value >= 1 else {
+    throw failure("invalidArgument", "Expected a positive integer")
   }
   return value
 }

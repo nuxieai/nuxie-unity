@@ -4,26 +4,22 @@ namespace Nuxie.Unity.Samples
 {
     public static class LabChecks
     {
-        public static async Task RunAsync(INuxieClient sdk,string customer,string feature,string entityA,string entityB,string operationId,Action<string> record)
+        public static async Task RunAsync(INuxieClient sdk,string customer,string feature,string operation,Action<string> record)
         {
             void Check(bool ok,string label) { if (!ok) throw new InvalidOperationException(label); record("PASS " + label); }
-            await sdk.SetLocaleAsync("en_US"); await sdk.SetLocaleAsync(null);
             await sdk.ResetAsync(); await sdk.IdentifyAsync(customer); await Ready(sdk);
-            var identity = await sdk.GetIdentityAsync(); Check(identity.CustomerId == customer && identity.IsIdentified,"identity and profile readiness");
-            var a = await sdk.HasFeatureAsync(feature,new FeatureQuery { EntityId = entityA });
-            var b = await sdk.HasFeatureAsync(feature,new FeatureQuery { EntityId = entityB,Policy = FeatureQueryPolicy.Remote });
-            var remote = await sdk.HasFeatureAsync(feature,new FeatureQuery { EntityId = entityA,Policy = FeatureQueryPolicy.Remote });
-            Check(a.Equals(remote),"cache-first entity query matches authority"); Check(a.Allowed && a.Balance >= 1,"entity A has a spendable grant");
-            var missing = await sdk.HasFeatureAsync(feature,new FeatureQuery { EntityId = "unknown-" + operationId }); Check(!missing.Allowed,"unknown entity denies");
-            var command = new FeatureCommand { OperationId = operationId,Quantity = 1,EntityId = entityA };
-            var first = await sdk.ConsumeFeatureAsync(feature,command); Check(first.Accepted,"consumption committed");
-            var replay = await sdk.ConsumeFeatureAsync(feature,command);
-            Check(replay.Accepted && replay.IdempotentReplay && first.Balance == replay.Balance && first.OccurredAtMs == replay.OccurredAtMs && replay.CustomerId == customer && replay.FeatureId == feature,"retry preserves original receipt");
-            var afterA = await sdk.HasFeatureAsync(feature,new FeatureQuery { EntityId = entityA,Policy = FeatureQueryPolicy.Remote });
-            var afterB = await sdk.HasFeatureAsync(feature,new FeatureQuery { EntityId = entityB,Policy = FeatureQueryPolicy.Remote });
-            Check(afterA.Balance == a.Balance - (first.IdempotentReplay ? 0 : 1),"entity A charged once"); Check(afterB.Balance == b.Balance,"entity B unchanged");
+            var identity = await sdk.GetIdentityAsync(); Check(identity.CustomerId == customer && identity.IsIdentified,"identity and sync readiness");
+            var cached = await sdk.HasFeatureAsync(feature);
+            var refreshed = await sdk.HasFeatureAsync(feature,new FeatureQuery { Refresh = true });
+            Check(cached.Equals(refreshed),"cached query matches refreshed authority"); Check(cached.Allowed && cached.Balance >= 1,"feature has a spendable balance");
+            var spend = new FeatureSpend { Operation = operation, Amount = 1 };
+            var first = await sdk.SpendFeatureAsync(feature,spend); Check(first.Spent,"spend committed");
+            var replay = await sdk.SpendFeatureAsync(feature,spend);
+            Check(replay.Spent && first.Balance == replay.Balance && replay.Operation == operation && replay.FeatureId == feature,"retry preserves authoritative spend");
+            var all = await sdk.RefreshFeaturesAsync();
+            Check(all.TryGetValue(feature, out var after) && after.Balance == first.Balance,"refreshed features match spend balance");
             await sdk.ResetAsync(); var anonymous = await sdk.GetIdentityAsync(); Check(!anonymous.IsIdentified && anonymous.CustomerId == anonymous.AnonymousId && anonymous.AnonymousId != identity.AnonymousId,"reset rotates identity");
-            await sdk.IdentifyAsync(customer); await Ready(sdk); record("API CHECKS PASSED: " + operationId);
+            await sdk.IdentifyAsync(customer); await Ready(sdk); record("API CHECKS PASSED: " + operation);
         }
         private static async Task Ready(INuxieClient sdk)
         {
@@ -31,7 +27,7 @@ namespace Nuxie.Unity.Samples
             var ready = new TaskCompletionSource<bool>();
             using (sdk.SubscribeFeatures(s => { if (s.State == FeatureStateKind.Ready) ready.TrySetResult(true); }))
             {
-                if (await Task.WhenAny(ready.Task,Task.Delay(15000)) != ready.Task) throw new TimeoutException("Native Feature profile did not become ready");
+                if (await Task.WhenAny(ready.Task,Task.Delay(15000)) != ready.Task) throw new TimeoutException("Native Feature sync did not become ready");
                 await ready.Task;
             }
         }

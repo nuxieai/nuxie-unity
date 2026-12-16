@@ -1,0 +1,36 @@
+{
+  "tag": "pub-sync-unsigned-v1",
+  "experiences": [
+    {
+      "experience": "exp_unsigned",
+      "version": "ver_1",
+      "manifest": {
+        "assets": [
+          {
+            "contentType": "application/octet-stream",
+            "key": "nux/assets/sha256/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "kind": "shader",
+            "path": "fx.shader",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "sizeBytes": 64
+          }
+        ],
+        "buildId": "bld_shared_1",
+        "environment": "live",
+        "experienceId": "exp_shared",
+        "experienceVersionId": "ver_1",
+        "plan": {
+          "key": "nux/plan/sha256/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bin",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sizeBytes": 128
+        },
+        "schema": "nuxie.nux-publication.v1",
+        "versionNumber": 1
+      }
+    }
+  ],
+  "counted_events": [
+    "wrapper_sync_counted_probe"
+  ],
+  "asset_base_url": "https://wrapper-sync.nuxie.test/"
+}

@@ -36,7 +36,6 @@ namespace Nuxie.Unity.Internal
         private readonly ITransport transport;
         private readonly Observers<NuxieStatus> statuses;
         private readonly Observers<FeatureSnapshot> features;
-        private readonly Observers<NuxieActivity> activities;
         private readonly Observers<AppAction> actions;
         private readonly Observers<NuxieException> errors;
         private readonly HashSet<string> purchases = new HashSet<string>();
@@ -57,7 +56,7 @@ namespace Nuxie.Unity.Internal
             this.transport = transport;
             errors = new Observers<NuxieException>(_ => { });
             statuses = new Observers<NuxieStatus>(Report); features = new Observers<FeatureSnapshot>(Report);
-            activities = new Observers<NuxieActivity>(Report); actions = new Observers<AppAction>(Report);
+            actions = new Observers<AppAction>(Report);
         }
         private void Report(Exception e) => errors.Send(e as NuxieException ?? new NuxieException("observerError", e.Message, e));
         private void SetStatus(NuxieStatus value) { Status = value; statuses.Send(value); }
@@ -70,9 +69,9 @@ namespace Nuxie.Unity.Internal
             if (shutdown != null) throw new NuxieException("shuttingDown", "Wait for shutdown before configuring");
             if (transport.Platform != "ios" && transport.Platform != "android") throw new NuxieException("unsupportedPlatform", "Use a mobile player or explicitly select the Editor simulator");
             var billing = options.Billing ?? throw Wire.Invalid("Billing must be specified");
-            var input = new JObject { ["contract"] = 1, ["apiKey"] = Wire.Text(transport.Platform == "ios" ? options.IosApiKey : options.AndroidApiKey,"Platform API key"),
+            var input = new JObject { ["contract"] = Wire.BridgeContractVersion, ["apiKey"] = Wire.Text(transport.Platform == "ios" ? options.IosApiKey : options.AndroidApiKey,"Platform API key"),
                 ["environment"] = options.Environment.ToString().ToLowerInvariant(), ["logLevel"] = options.LogLevel.ToString().ToLowerInvariant(),
-                ["localeIdentifier"] = options.LocaleIdentifier, ["externalBilling"] = billing.Controller != null,
+                ["experiencesEnabled"] = options.ExperiencesEnabled, ["externalBilling"] = billing.Controller != null,
                 ["purchaseHandlingMode"] = billing.Controller != null ? "observer" : "full" };
             if (!Enum.IsDefined(typeof(NuxieEnvironment), options.Environment) || !Enum.IsDefined(typeof(NuxieLogLevel),options.LogLevel)) throw Wire.Invalid("Invalid configuration enum");
             var key = Wire.Encode(input);
@@ -97,7 +96,7 @@ namespace Nuxie.Unity.Internal
             try
             {
                 var result = Wire.Object(await transport.Invoke("configure", new JObject { ["configuration"] = Wire.Encode(input) }));
-                if ((int?)result["contract"] != 1 || (string)result["session"] != session) throw new NuxieException("incompatibleBridge", "Native bridge does not match the package");
+                if ((int?)result["contract"] != Wire.BridgeContractVersion || (string)result["session"] != session) throw new NuxieException("incompatibleBridge", "Native bridge does not match the package");
                 AcceptSnapshot(Wire.Snapshot((JObject)result["snapshot"]));
                 SetStatus(new NuxieStatus(NuxieStatusKind.Configured, Wire.String(result,"nativeVersion")));
                 completion.TrySetResult(true);
@@ -141,7 +140,7 @@ namespace Nuxie.Unity.Internal
             await ChangeIdentity("identify", new JObject { ["customerId"] = customerId, ["properties"] = Wire.Encode(properties) });
         }
         private void EnsureConfigured() { if (detached) throw new NuxieException("runtimeDetached","The Unity runtime detached"); if (Status.State != NuxieStatusKind.Configured || shutdown != null) throw new NuxieException("notConfigured","Await ConfigureAsync first"); }
-        public Task ResetAsync() => ChangeIdentity("reset",new JObject { ["keepAnonymousId"] = false });
+        public Task ResetAsync() => ChangeIdentity("reset", new JObject());
         private async Task ChangeIdentity(string method, JObject args)
         {
             transport.CheckThread(); EnsureConfigured();
@@ -157,27 +156,36 @@ namespace Nuxie.Unity.Internal
         }
         public async Task<Identity> GetIdentityAsync()
         { var v = await Invoke("getIdentity", identitySensitive:true); return new Identity(Wire.String(v,"distinctId"),Wire.String(v,"anonymousId"),Wire.Bool(v,"isIdentified")); }
-        public async Task SetLocaleAsync(string locale) { if (locale != null) Wire.Text(locale,"locale"); await Invoke("setLocaleIdentifier",new JObject { ["locale"] = locale }); }
         public async Task TriggerAsync(string eventName, IReadOnlyDictionary<string, object> properties = null)
         { await Invoke("trigger",new JObject { ["event"] = Wire.Text(eventName,"event"), ["properties"] = Wire.Encode(Wire.Properties(properties)) }); }
         public async Task DismissAsync() { await Invoke("dismiss"); }
+        public async Task<bool> NavigateAsync(string url)
+        {
+            var result = await Invoke("navigate", new JObject { ["url"] = Wire.Text(url, "url") });
+            return Wire.Bool(result, "handled");
+        }
         public async Task<FeatureAccess> HasFeatureAsync(string featureId, FeatureQuery query = null)
         {
             query = query ?? new FeatureQuery();
-            if (query.EntityId != null) Wire.Text(query.EntityId,"entityId");
-            if (!Enum.IsDefined(typeof(FeatureQueryPolicy),query.Policy)) throw Wire.Invalid("Invalid query policy");
-            var options = new JObject { ["entityId"] = query.EntityId, ["requiredBalance"] = Wire.Quantity(query.RequiredBalance), ["policy"] = query.Policy == FeatureQueryPolicy.Remote ? "remote" : "cacheFirst" };
-            return Wire.Access(await Invoke("hasFeature",new JObject { ["featureId"] = Wire.Text(featureId,"featureId"), ["options"] = Wire.Encode(options) },true));
+            var requiredBalance = Wire.PositiveInt(query.RequiredBalance, "requiredBalance");
+            var options = new JObject { ["requiredBalance"] = requiredBalance, ["refresh"] = query.Refresh };
+            return Wire.Access(await Invoke("hasFeature", new JObject { ["featureId"] = Wire.Text(featureId, "featureId"), ["options"] = Wire.Encode(options) }, true));
         }
-        public async Task<FeatureConsumption> ConsumeFeatureAsync(string featureId, FeatureCommand command)
+        public async Task<SpendResult> SpendFeatureAsync(string featureId, FeatureSpend spend = null)
         {
-            if (command == null) throw new ArgumentNullException(nameof(command));
-            if (command.EntityId != null) Wire.Text(command.EntityId,"entityId");
-            var operationId = Wire.Text(command.OperationId,"operationId"); var quantity = Wire.Quantity(command.Quantity);
-            var options = new JObject { ["entityId"] = command.EntityId, ["operationId"] = operationId, ["quantity"] = quantity };
-            var result = Wire.Receipt(await Invoke("consumeFeature",new JObject { ["featureId"] = Wire.Text(featureId,"featureId"), ["options"] = Wire.Encode(options) },true));
-            if (result.OperationId != operationId || result.FeatureId != featureId || result.Quantity != quantity) throw new NuxieException("invalidReceipt","Native receipt does not match the command");
+            spend = spend ?? new FeatureSpend();
+            var id = Wire.Text(featureId, "featureId");
+            var amount = Wire.PositiveInt(spend.Amount, "amount");
+            var operation = spend.Operation == null ? Guid.NewGuid().ToString("D") : Wire.Text(spend.Operation, "operation");
+            var options = new JObject { ["amount"] = amount, ["operation"] = operation };
+            var result = Wire.Spend(await Invoke("spendFeature", new JObject { ["featureId"] = id, ["options"] = Wire.Encode(options) }, true));
+            if (result.Operation != operation || result.FeatureId != id || result.Amount != amount) throw new NuxieException("invalidReceipt", "Native spend result does not match the request");
             return result;
+        }
+        public async Task<IReadOnlyDictionary<string, FeatureAccess>> RefreshFeaturesAsync()
+        {
+            var result = await Invoke("refreshFeatures", identitySensitive: true);
+            return Wire.FeatureMap((JObject)result["all"]);
         }
         public async Task<RestoreResult> RestorePurchasesAsync()
         { var v = await Invoke("restorePurchases",identitySensitive:true); return new RestoreResult(Wire.EnumValue<RestoreOutcome>(v,"type"),(string)v["message"]); }
@@ -224,8 +232,7 @@ namespace Nuxie.Unity.Internal
                         if (!changingIdentity) AcceptSnapshot(snapshot);
                         else if (pendingIdentitySnapshot == null || IsNewerOrEqual(snapshot,pendingIdentitySnapshot)) pendingIdentitySnapshot = snapshot;
                         break;
-                    case "activity": activities.Send(new NuxieActivity(Wire.String(p,"id"),Wire.String(p,"name"),(int)p["schemaVersion"],Wire.Number(p,"timestampMs"),Wire.Number(p,"receivedAtMs"),Wire.Map(p["properties"]))); break;
-                    case "appAction": var e = (JObject)p["experience"]; actions.Send(new AppAction(Wire.String(p,"name"),Wire.Map(p["payload"]),new ExperienceRef(Wire.String(e,"experienceId"),(string)e["experienceVersion"],(string)e["journeyId"]))); break;
+                    case "appAction": var e = (JObject)p["experience"]; actions.Send(new AppAction(Wire.String(p,"name"),Wire.Map(p["payload"]),new ExperienceRef(Wire.String(e,"experienceId"),(string)e["experienceVersion"]))); break;
                     case "purchase": case "restore": _ = CompleteCommerce(Wire.String(v,"name"),p); break;
                     case "error": Report(new NuxieException((string)p["code"] ?? "nativeError",(string)p["message"] ?? "Native operation failed")); break;
                 }
@@ -263,7 +270,6 @@ namespace Nuxie.Unity.Internal
                 previous = new FeatureState(snapshot.State,access); generation = snapshot.IdentityGeneration; observer(previous);
             });
         }
-        public IDisposable SubscribeActivity(Action<NuxieActivity> observer) { transport.CheckThread(); return activities.Add(observer); }
         public IDisposable SubscribeAppAction(Action<AppAction> observer) { transport.CheckThread(); return actions.Add(observer); }
         public IDisposable SubscribeErrors(Action<NuxieException> observer) { transport.CheckThread(); return errors.Add(observer); }
     }
