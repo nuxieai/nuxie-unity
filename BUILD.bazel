@@ -54,21 +54,20 @@ swift_library(
     copts = ["-swift-version", "5"],
     target_compatible_with = ["@platforms//os:ios"],
 )
-# The logic-test runner uses a NULL-bootstrap process that cannot emit OSLog.
-# Keep the strict native authentication oracle in a test-only UIKit app instead.
+# Keep the strict native Sync integration oracle in a test-only UIKit app.
 swift_library(
-    name = "native_v3_test_host_library",
+    name = "native_sync_test_host_library",
     testonly = True,
-    module_name = "NuxieNativeV3TestHost",
-    srcs = ["Native~/iOS/TestHost/NativeV3TestHost.swift"],
+    module_name = "NuxieNativeSyncTestHost",
+    srcs = ["Native~/iOS/TestHost/NativeSyncTestHost.swift"],
     copts = ["-swift-version", "5"],
     target_compatible_with = ["@platforms//os:ios"],
 )
 ios_application(
-    name = "native_v3_test_host",
+    name = "native_sync_test_host",
     testonly = True,
-    bundle_id = "ai.nuxie.unity.native-v3-tests",
-    deps = [":native_v3_test_host_library"],
+    bundle_id = "ai.nuxie.unity.native-sync-tests",
+    deps = [":native_sync_test_host_library"],
     families = ["iphone", "ipad"],
     infoplists = ["Native~/iOS/TestHost/Info.plist"],
     minimum_os_version = "15.0",
@@ -76,9 +75,9 @@ ios_application(
 ios_unit_test(
     name = "ios_bridge_test",
     deps = [":ios_test_library"],
-    resources = glob(["Native~/iOS/Tests/NuxieUnityBridgeTests/native-v3/*.json"]),
+    resources = glob(["Native~/iOS/Tests/NuxieUnityBridgeTests/native-sync/*.json"]),
     minimum_os_version = "15.0",
-    test_host = ":native_v3_test_host",
+    test_host = ":native_sync_test_host",
     tags = ["manual"],
 )
 

@@ -74,14 +74,14 @@ namespace Nuxie.Unity.Tests
             private Newtonsoft.Json.Linq.JObject Snapshot(string state,int revision) => new Newtonsoft.Json.Linq.JObject {
                 ["state"] = state == "unknown" ? "unknown" : "ready", ["identityGeneration"] = "0", ["revision"] = revision.ToString(),
                 ["all"] = new Newtonsoft.Json.Linq.JObject { ["energy"] = new Newtonsoft.Json.Linq.JObject {
-                    ["allowed"] = state == "allowed", ["unlimited"] = false, ["balance"] = state == "allowed" ? 1 : 0, ["type"] = "metered"
+                    ["featureId"] = "energy", ["allowed"] = state == "allowed", ["isMetered"] = true, ["unlimited"] = false, ["balance"] = state == "allowed" ? 1 : 0, ["endsAtMs"] = Newtonsoft.Json.Linq.JValue.CreateNull(), ["staleAtMs"] = Newtonsoft.Json.Linq.JValue.CreateNull()
                 } }
             };
             public System.Threading.Tasks.Task<string> Invoke(string method,Newtonsoft.Json.Linq.JObject arguments)
             {
                 session = (string)Newtonsoft.Json.Linq.JObject.Parse((string)arguments["configuration"])["session"];
                 return System.Threading.Tasks.Task.FromResult(new Newtonsoft.Json.Linq.JObject {
-                    ["contract"] = 1, ["session"] = session, ["nativeVersion"] = "test", ["snapshot"] = Snapshot(initial,0)
+                    ["contract"] = global::Nuxie.Unity.Internal.Wire.BridgeContractVersion, ["session"] = session, ["nativeVersion"] = "0.11.0", ["snapshot"] = Snapshot(initial,0)
                 }.ToString());
             }
             internal void Emit(string state) => Event?.Invoke(new Newtonsoft.Json.Linq.JObject {
@@ -92,7 +92,7 @@ namespace Nuxie.Unity.Tests
         {
             var source = new System.Collections.Generic.Dictionary<string,FeatureAccess>();
             var snapshot = new FeatureSnapshot(FeatureStateKind.Ready,1,1,source);
-            source.Add("energy",new FeatureAccess(true,false,1,FeatureType.Metered));
+            source.Add("energy",new FeatureAccess("energy",true,true,false,1));
             Assert.IsEmpty(snapshot.All);
         }
     }

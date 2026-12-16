@@ -12,16 +12,16 @@ namespace Nuxie.Unity
         Task<Identity> GetIdentityAsync();
         Task IdentifyAsync(string customerId, IdentityOptions options = null);
         Task ResetAsync();
-        Task SetLocaleAsync(string locale);
         Task TriggerAsync(string eventName, IReadOnlyDictionary<string, object> properties = null);
         Task DismissAsync();
+        Task<bool> NavigateAsync(string url);
         Task<FeatureAccess> HasFeatureAsync(string featureId, FeatureQuery query = null);
-        Task<FeatureConsumption> ConsumeFeatureAsync(string featureId, FeatureCommand command);
+        Task<SpendResult> SpendFeatureAsync(string featureId, FeatureSpend spend = null);
+        Task<IReadOnlyDictionary<string, FeatureAccess>> RefreshFeaturesAsync();
         Task<RestoreResult> RestorePurchasesAsync();
         IDisposable SubscribeStatus(Action<NuxieStatus> observer);
         IDisposable SubscribeFeatures(Action<FeatureSnapshot> observer);
         IDisposable ObserveFeature(string featureId, Action<FeatureState> observer);
-        IDisposable SubscribeActivity(Action<NuxieActivity> observer);
         IDisposable SubscribeAppAction(Action<AppAction> observer);
         IDisposable SubscribeErrors(Action<NuxieException> observer);
     }

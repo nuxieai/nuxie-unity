@@ -15,20 +15,6 @@ final class NuxieDelegateBridge: NuxieDelegate {
     self.emit = emit
   }
 
-  func nuxieDidEmit(_ info: NuxieActivityInfo) {
-    emit(
-      "activity",
-      [
-        "schemaVersion": NuxieActivityInfo.schemaVersion,
-        "id": info.id,
-        "timestampMs": Int(info.timestamp.timeIntervalSince1970 * 1_000),
-        "receivedAtMs": Int(info.receivedAt.timeIntervalSince1970 * 1_000),
-        "name": info.name,
-        "properties": info.properties.mapValues(activityValue),
-      ]
-    )
-  }
-
   func nuxie(_ sdk: NuxieSDK, didRequestAppAction action: AppAction) {
     emit(
       "appAction",
@@ -38,7 +24,6 @@ final class NuxieDelegateBridge: NuxieDelegate {
         "experience": [
           "experienceId": action.experience.experienceId,
           "experienceVersion": nuxieNullable(action.experience.experienceVersion),
-          "journeyId": nuxieNullable(action.experience.journeyId),
         ],
       ]
     )
@@ -47,20 +32,14 @@ final class NuxieDelegateBridge: NuxieDelegate {
 
 func featureAccessDictionary(_ access: FeatureAccess) -> [String: Any] {
   [
+    "featureId": access.featureId,
     "allowed": access.allowed,
+    "isMetered": access.isMetered,
     "unlimited": access.unlimited,
     "balance": nuxieNullable(access.balance),
-    "type": access.type.rawValue,
+    "endsAtMs": nuxieNullable(access.ends.map { Int64(($0.timeIntervalSince1970 * 1_000).rounded()) }),
+    "staleAtMs": nuxieNullable(access.staleAt.map { Int64(($0.timeIntervalSince1970 * 1_000).rounded()) }),
   ]
-}
-
-private func activityValue(_ value: NuxieActivityValue) -> Any {
-  switch value {
-  case .string(let value): value
-  case .int(let value): value
-  case .double(let value): value
-  case .bool(let value): value
-  }
 }
 
 private func appActionValue(_ value: AppActionValue) -> Any {
