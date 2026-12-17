@@ -42,6 +42,73 @@ namespace Nuxie.Unity.Editor
             private JObject Snapshot() => new JObject { ["identityGeneration"] = generation.ToString(), ["revision"] = (++revision).ToString(), ["state"] = "ready", ["all"] = AllFeatures() };
             private void Emit(string name, JObject payload) => Event?.Invoke(Wire.Encode(new JObject { ["session"] = session, ["name"] = name, ["payload"] = payload }));
             public void Action(string name) => Emit("appAction", new JObject { ["name"] = name, ["payload"] = new JObject { ["simulated"] = true }, ["experience"] = new JObject { ["experienceId"] = "editor-simulation", ["experienceVersion"] = JValue.CreateNull() } });
+            private static bool IsValidToken(string raw)
+            {
+                if (string.IsNullOrEmpty(raw) || raw.Length < 16 || raw.Length > 256) return false;
+                for (int i = 0; i < raw.Length; i++)
+                {
+                    char c = raw[i];
+                    bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '_';
+                    if (!ok) return false;
+                }
+                return true;
+            }
+            private static string ExtractWebClaimToken(string rawUrl, string claimQueryParameter)
+            {
+                if (string.IsNullOrWhiteSpace(rawUrl) || !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri)) return null;
+                var scheme = uri.Scheme.ToLowerInvariant();
+                if (scheme == "javascript" || scheme == "data" || scheme == "vbscript" || scheme == "file" || scheme == "content" || scheme == "blob" || scheme == "about" || scheme == "intent" || scheme == "android-app" || scheme == "package") return null;
+                if ((scheme == "https" || scheme == "http") && !string.IsNullOrEmpty(uri.Host))
+                {
+                    var segments = uri.AbsolutePath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (segments.Length == 2 && segments[0] == "r")
+                    {
+                        var decoded = Uri.UnescapeDataString(segments[1]);
+                        if (IsValidToken(decoded)) return decoded;
+                    }
+                    else if (segments.Length == 4 && segments[0] == "funnels" && segments[2] == "r")
+                    {
+                        var decoded = Uri.UnescapeDataString(segments[3]);
+                        if (IsValidToken(decoded)) return decoded;
+                    }
+                }
+                var query = uri.Query;
+                if (!string.IsNullOrEmpty(query) && query.Length > 1)
+                {
+                    var candidates = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(claimQueryParameter)) candidates.Add(claimQueryParameter.Trim());
+                    if (!candidates.Contains("nuxie_claim")) candidates.Add("nuxie_claim");
+                    if (!candidates.Contains("deep_link_sub1")) candidates.Add("deep_link_sub1");
+                    var pairs = query.Substring(1).Split('&');
+                    foreach (var name in candidates)
+                    {
+                        foreach (var pair in pairs)
+                        {
+                            if (string.IsNullOrEmpty(pair)) continue;
+                            var eq = pair.IndexOf('=');
+                            if (eq <= 0) continue;
+                            var k = Uri.UnescapeDataString(pair.Substring(0, eq).Replace('+', ' '));
+                            if (k != name) continue;
+                            var v = Uri.UnescapeDataString(pair.Substring(eq + 1).Replace('+', ' '));
+                            if (IsValidToken(v)) return v;
+                        }
+                    }
+                }
+                return null;
+            }
+            private JObject SimulatedClaimRedemption() => new JObject
+            {
+                ["status"] = "redeemed",
+                ["outcome"] = "same_person",
+                ["kind"] = "web_claim",
+                ["personId"] = customer ?? anonymous,
+                ["verifiedEmail"] = JValue.CreateNull(),
+                ["stripeCustomerId"] = JValue.CreateNull(),
+                ["entitlements"] = new JObject(),
+                ["features"] = new JObject(),
+                ["webContext"] = JValue.CreateNull(),
+                ["breakoutId"] = JValue.CreateNull(),
+            };
             public Task<string> Invoke(string method, JObject args)
             {
                 JObject result = null;
@@ -54,28 +121,34 @@ namespace Nuxie.Unity.Editor
                     case "getIdentity": result = new JObject { ["distinctId"] = customer ?? anonymous, ["anonymousId"] = anonymous, ["isIdentified"] = customer != null }; break;
                     case "navigate": result = new JObject { ["handled"] = false }; break;
                     case "canHandleWebClaimUrl":
-                        var rawUrl = (string)args["url"] ?? "";
-                        result = new JObject { ["canHandle"] = rawUrl.Contains("/r/") || rawUrl.Contains("claim=") };
+                        var canHandleOptions = args["options"] != null ? Wire.Object((string)args["options"]) : new JObject();
+                        var canHandleToken = ExtractWebClaimToken((string)args["url"], (string)canHandleOptions["claimQueryParameter"]);
+                        result = new JObject { ["canHandle"] = canHandleToken != null };
                         break;
                     case "handleDeepLink":
+                        var deepLinkOptions = args["options"] != null ? Wire.Object((string)args["options"]) : new JObject();
+                        var deepLinkToken = ExtractWebClaimToken((string)args["url"], (string)deepLinkOptions["claimQueryParameter"]);
+                        if (deepLinkToken != null)
+                        {
+                            var redeemed = SimulatedClaimRedemption();
+                            var evt = (JObject)redeemed.DeepClone();
+                            evt["identityGeneration"] = generation.ToString();
+                            Emit("webClaimRedeemed", evt);
+                            result = new JObject { ["result"] = redeemed };
+                        }
+                        else
+                        {
+                            result = new JObject { ["result"] = JValue.CreateNull() };
+                        }
+                        break;
                     case "handleIntent":
                         result = new JObject { ["result"] = JValue.CreateNull() };
                         break;
                     case "redeemWebClaim":
-                        result = new JObject
-                        {
-                            ["status"] = "redeemed",
-                            ["outcome"] = "same_person",
-                            ["kind"] = "web_claim",
-                            ["personId"] = customer ?? anonymous,
-                            ["verifiedEmail"] = JValue.CreateNull(),
-                            ["stripeCustomerId"] = JValue.CreateNull(),
-                            ["entitlements"] = new JObject(),
-                            ["features"] = new JObject(),
-                            ["webContext"] = JValue.CreateNull(),
-                            ["breakoutId"] = JValue.CreateNull(),
-                        };
-                        Emit("webClaimRedeemed", (JObject)result.DeepClone());
+                        result = SimulatedClaimRedemption();
+                        var claimEvt = (JObject)result.DeepClone();
+                        claimEvt["identityGeneration"] = generation.ToString();
+                        Emit("webClaimRedeemed", claimEvt);
                         break;
                     case "prepareWebBreakout":
                     case "startWebBreakout":

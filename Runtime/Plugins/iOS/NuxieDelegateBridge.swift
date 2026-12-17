@@ -30,7 +30,9 @@ final class NuxieDelegateBridge: NuxieDelegate {
   }
 
   func nuxie(_ sdk: NuxieSDK, didRedeemWebClaim result: WebClaimRedemptionResult) {
-    emit("webClaimRedeemed", webClaimRedemptionDictionary(result))
+    var payload = webClaimRedemptionDictionary(result)
+    payload["identityGeneration"] = String(sdk.features.snapshot.identityGeneration)
+    emit("webClaimRedeemed", payload)
   }
 }
 

@@ -16,8 +16,29 @@ import java.lang.ref.WeakReference
 
 class NuxieUnityBridge(activity: android.app.Activity, private val callback: Callback) {
   interface Callback { fun onMessage(message: String) }
-  private val activityReference = WeakReference(activity)
+  @Volatile private var activityReference = WeakReference(activity)
   private val context = activity.applicationContext
+  private val application: android.app.Application? = activity.application
+  private val lifecycleCallbacks = object : android.app.Application.ActivityLifecycleCallbacks {
+    override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
+      activityReference = WeakReference(activity)
+    }
+    override fun onActivityStarted(activity: android.app.Activity) {
+      activityReference = WeakReference(activity)
+    }
+    override fun onActivityResumed(activity: android.app.Activity) {
+      activityReference = WeakReference(activity)
+    }
+    override fun onActivityPaused(activity: android.app.Activity) {}
+    override fun onActivityStopped(activity: android.app.Activity) {}
+    override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+    override fun onActivityDestroyed(activity: android.app.Activity) {
+      if (activityReference.get() === activity) activityReference = WeakReference(null)
+    }
+  }
+  init {
+    application?.registerActivityLifecycleCallbacks(lifecycleCallbacks)
+  }
   companion object {
     const val NAME = "Nuxie"
     private const val BRIDGE_CONTRACT_VERSION = 2
@@ -37,10 +58,13 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
           "experienceVersion" to action.experience.experienceVersion))) }
     }
     override fun onWebClaimRedeemed(sdk: Nuxie, result: WebClaimRedemptionResult) {
-      scope.launch { send("webClaimRedeemed", result.toWire()) }
+      scope.launch {
+        send("webClaimRedeemed", result.toWire() + ("identityGeneration" to Nuxie.features.snapshot.value.identityGeneration.toString()))
+      }
     }
   }
   fun invalidate() {
+    application?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
     scope.launch {
       snapshotJob?.cancel(); purchases.cancelPending("runtime_invalidated"); cachedBreakoutSessions.clear()
       session = null
@@ -123,7 +147,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
     owner = WeakReference(this); session = attached
     purchases.cancelPending("session_replaced"); snapshotJob?.cancel(); cachedBreakoutSessions.clear()
     try {
-      val activity = activityReference.get()?.takeUnless { it.isDestroyed }
+      val activity = activityReference.get()?.takeUnless { it.isFinishing || it.isDestroyed }
         ?: throw BridgeFailure("missingActivity", "The Unity Activity is no longer available")
       val config = NuxieConfiguration(apiKey = apiKey).apply {
         environment = if (input.optString("environment") == "development") NuxieEnvironment.DEVELOPMENT else NuxieEnvironment.PRODUCTION
@@ -164,6 +188,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
     this.session = null; owner.clear(); configurationKey = null; null
   }
   private fun identify(session: String, customerId: String, properties: String, promise: Promise) = run(promise, session) {
+    cachedBreakoutSessions.clear()
     val options = JSONObject(properties)
     Nuxie.identify(customerId, options.optJSONObject("properties")?.toMap(), options.optJSONObject("propertiesSetOnce")?.toMap()); JSONObject(Nuxie.features.snapshot.value.toWire()).toString()
   }
@@ -236,7 +261,11 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
     val expiresAtMs = input.getLong("expiresAtMs")
     val cached = cachedBreakoutSessions[breakoutId]
     if (cached != null && cached.entryUrl == entryUrl && cached.expiresAtMillis == expiresAtMs) return cached
-    return WebBreakoutSession(breakoutId = breakoutId, entryUrl = entryUrl, expiresAtMillis = expiresAtMs)
+    throw WebFunnelException(
+      code = "breakout_identity_mismatch",
+      message = "Breakout checkout session is no longer active or belongs to a different account; prepare a fresh session.",
+      isRetryable = false,
+    )
   }
   private fun hasFeature(session: String, featureId: String, options: String, promise: Promise) = run(promise, session) {
     val input = JSONObject(options)
