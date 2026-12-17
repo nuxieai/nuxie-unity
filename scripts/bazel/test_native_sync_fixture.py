@@ -2,6 +2,7 @@ import copy
 import gzip
 import json
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import time
@@ -109,6 +110,42 @@ class NativeSyncFixtureTests(unittest.TestCase):
         self.rejects(lambda: self.post('/v1/sync', {'key': 'pk_test_wrong', 'install': self.install,
                                                     'person': {'id': 'x'}, 'items': [], 'open': True}))
         self.assertEqual(len(self.fixture.ledger['violations']), 2)
+
+    def test_aborted_post_eof_is_ignored_while_empty_or_corrupt_posts_fail(self):
+        with socket.create_connection(('127.0.0.1', self.server.server_port)) as sock:
+            sock.sendall(b'POST /v1/sync HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n')
+            sock.shutdown(socket.SHUT_WR)
+            sock.recv(1024)
+        self.assertEqual(self.fixture.ledger['violations'], [])
+
+        self.rejects(lambda: urlopen(Request(self.endpoint + '/v1/sync', b'', {'Content-Type': 'application/json'}), timeout=3))
+        self.rejects(lambda: urlopen(Request(
+            self.endpoint + '/v1/events',
+            b'\x1f\x8b\x08\x00\x00\x00\x00\x00',
+            {'Content-Type': 'application/json', 'Content-Encoding': 'gzip'},
+        ), timeout=3))
+        self.assertEqual(len(self.fixture.ledger['violations']), 2)
+
+    def test_chunked_post_is_decoded(self):
+        payload = json.dumps({
+            'key': self.key, 'install': self.install, 'person': {'id': '$anon_initial'},
+            'items': [], 'open': True,
+        }).encode()
+        chunked = f'{len(payload):x}\r\n'.encode() + payload + b'\r\n0\r\n\r\n'
+        with socket.create_connection(('127.0.0.1', self.server.server_port)) as sock:
+            sock.sendall(
+                b'POST /v1/sync HTTP/1.1\r\nHost: 127.0.0.1\r\n'
+                b'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n' + chunked
+            )
+            sock.shutdown(socket.SHUT_WR)
+            response = b''
+            while True:
+                data = sock.recv(4096)
+                if not data:
+                    break
+                response += data
+        self.assertIn(b'HTTP/1.0 200 OK', response)
+        self.assertEqual(self.fixture.ledger['violations'], [])
 
     def reference_ledger(self):
         cases = []

@@ -397,18 +397,59 @@ class NativeSyncFixture:
                     except (ValueError, KeyError, StopIteration) as error:
                         self.answer(400, {'error': str(error)})
 
+            def read_body(self):
+                transfer_encoding = (self.headers.get('Transfer-Encoding') or '').lower()
+                if 'chunked' in transfer_encoding:
+                    chunks = []
+                    while True:
+                        line = self.rfile.readline(65536)
+                        if not line:
+                            raise EOFError('Aborted chunked request body')
+                        size = int(line.split(b';', 1)[0].strip(), 16)
+                        if size == 0:
+                            while self.rfile.readline(65536) not in (b'', b'\r\n', b'\n'):
+                                pass
+                            return b''.join(chunks)
+                        chunk = self.rfile.read(size)
+                        if len(chunk) < size or len(self.rfile.read(2)) < 2:
+                            raise EOFError('Aborted chunked request body')
+                        chunks.append(chunk)
+                raw_length = self.headers.get('Content-Length')
+                if raw_length is None:
+                    return b''
+                length = int(raw_length)
+                if length < 0:
+                    raise ValueError('Negative Content-Length')
+                if length == 0:
+                    return b''
+                raw = self.rfile.read(length)
+                if len(raw) < length:
+                    raise EOFError('Aborted request body')
+                return raw
+
             def do_POST(self):
+                path = urlsplit(self.path).path
+                try:
+                    raw = self.read_body()
+                except (EOFError, BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+                    return
+                except ValueError as error:
+                    with fixture.lock:
+                        fixture.ledger['violations'].append(f'{path}: {error}')
+                        fixture.save()
+                    self.answer(400, {'error': str(error)})
+                    return
                 with fixture.lock:
                     try:
-                        raw = self.rfile.read(int(self.headers.get('Content-Length', '0')))
                         status, body, headers = fixture.handle_post(
-                            urlsplit(self.path).path,
+                            path,
                             raw,
                             self.headers.get('Content-Encoding'),
                         )
                         self.answer(status, body, headers)
                     except (ValueError, KeyError, OSError, EOFError) as error:
-                        fixture.ledger['violations'].append(str(error))
+                        fixture.ledger['violations'].append(f'{path}: {error}')
                         fixture.save()
                         self.answer(400, {'error': str(error)})
 
