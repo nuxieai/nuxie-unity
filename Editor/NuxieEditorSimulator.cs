@@ -53,6 +53,41 @@ namespace Nuxie.Unity.Editor
                     case "reset": customer = null; anonymous = Guid.NewGuid().ToString("N"); generation++; result = Snapshot(); Emit("features", result); break;
                     case "getIdentity": result = new JObject { ["distinctId"] = customer ?? anonymous, ["anonymousId"] = anonymous, ["isIdentified"] = customer != null }; break;
                     case "navigate": result = new JObject { ["handled"] = false }; break;
+                    case "canHandleWebClaimUrl":
+                        var rawUrl = (string)args["url"] ?? "";
+                        result = new JObject { ["canHandle"] = rawUrl.Contains("/r/") || rawUrl.Contains("claim=") };
+                        break;
+                    case "handleDeepLink":
+                    case "handleIntent":
+                        result = new JObject { ["result"] = JValue.CreateNull() };
+                        break;
+                    case "redeemWebClaim":
+                        result = new JObject
+                        {
+                            ["status"] = "redeemed",
+                            ["outcome"] = "same_person",
+                            ["kind"] = "web_claim",
+                            ["personId"] = customer ?? anonymous,
+                            ["verifiedEmail"] = JValue.CreateNull(),
+                            ["stripeCustomerId"] = JValue.CreateNull(),
+                            ["entitlements"] = new JObject(),
+                            ["features"] = new JObject(),
+                            ["webContext"] = JValue.CreateNull(),
+                            ["breakoutId"] = JValue.CreateNull(),
+                        };
+                        Emit("webClaimRedeemed", (JObject)result.DeepClone());
+                        break;
+                    case "prepareWebBreakout":
+                    case "startWebBreakout":
+                        var breakoutId = "brk_sim_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                        result = new JObject
+                        {
+                            ["breakoutId"] = breakoutId,
+                            ["entryUrl"] = "https://simulator.nuxie.app/b/" + breakoutId,
+                            ["expiresAtMs"] = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeMilliseconds(),
+                        };
+                        break;
+                    case "openWebBreakout": break;
                     case "hasFeature":
                         var q = Wire.Object((string)args["options"]);
                         var queriedFeature = (string)args["featureId"];

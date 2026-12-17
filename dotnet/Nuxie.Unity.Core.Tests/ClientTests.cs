@@ -196,5 +196,58 @@ namespace Nuxie.Unity.Tests
             var t = new FakeTransport(); var c = new Client(t); await c.ConfigureAsync(Options()); var props = new Dictionary<string,object>(); props["cycle"] = props;
             await Assert.ThrowsAsync<NuxieException>(() => c.TriggerAsync("event",props)); Assert.Single(t.Calls);
         }
+        [Fact] public async Task WebFunnelAndBreakoutApisRoundTripAndParseWebFunnelException()
+        {
+            var t = new FakeTransport(); var c = new Client(t);
+            t.Handler = (m, a) =>
+            {
+                if (m == "canHandleWebClaimUrl") return Task.FromResult("{\"canHandle\":true}");
+                if (m == "configure") return Task.FromResult(Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = t.Session, ["nativeVersion"] = "0.11.0", ["snapshot"] = FakeTransport.Snapshot() }));
+                if (m == "handleDeepLink") return Task.FromResult("{\"result\":{\"status\":\"redeemed\",\"outcome\":\"folded_web_person\",\"kind\":\"web_claim\",\"personId\":\"p1\",\"verifiedEmail\":\"alice@example.com\",\"stripeCustomerId\":\"cus_1\",\"entitlements\":{\"pro\":true},\"features\":{\"pro\":{\"active\":true,\"unlimited\":true,\"balance\":null,\"endsAtMs\":1800000000000}},\"webContext\":{\"experienceId\":\"exp1\",\"productId\":\"prod1\",\"returnScreen\":\"welcome\",\"quizAnswers\":{\"goal\":\"focus\",\"streak\":7},\"attribution\":{\"utm_source\":\"meta\"},\"values\":{\"plan\":\"yearly\"}},\"breakoutId\":null}}");
+                if (m == "handleIntent") return Task.FromResult("{\"result\":null}");
+                if (m == "redeemWebClaim") return Task.FromResult("{\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"breakout_return\",\"personId\":\"p1\",\"verifiedEmail\":null,\"stripeCustomerId\":null,\"entitlements\":{\"pro\":true},\"features\":{},\"webContext\":null,\"breakoutId\":\"brk_1\"}");
+                if (m == "prepareWebBreakout" || m == "startWebBreakout") return Task.FromResult("{\"breakoutId\":\"brk_1\",\"entryUrl\":\"https://demo.nuxie.app/b/brk_1\",\"expiresAtMs\":1800000600000}");
+                return Task.FromResult<string>(null);
+            };
+
+            Assert.True(await c.CanHandleWebClaimUrlAsync("https://demo.nuxie.app/r/tok_1"));
+            Assert.False(await c.CanHandleWebClaimUrlAsync("   "));
+
+            var opts = Options(); opts.WebCheckoutRouting = WebCheckoutRouting.PreferWebBreakout;
+            await c.ConfigureAsync(opts);
+            Assert.Equal("prefer_web_breakout", (string)t.Configuration["webCheckoutRouting"]);
+
+            var redeemed = await c.HandleDeepLinkAsync("https://demo.nuxie.app/r/tok_1");
+            Assert.NotNull(redeemed);
+            Assert.False(redeemed.IsBreakoutReturn);
+            Assert.Equal("focus", redeemed.WebContext.QuizAnswers["goal"]);
+            Assert.Null(await c.HandleIntentAsync("claim"));
+
+            WebClaimRedemptionResult observed = null;
+            using var sub = c.SubscribeWebClaimRedeemed(r => observed = r);
+            var brkClaim = await c.RedeemWebClaimAsync("tok_brk");
+            Assert.True(brkClaim.IsBreakoutReturn);
+            t.Emit("webClaimRedeemed", JObject.Parse("{\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"breakout_return\",\"entitlements\":{\"pro\":true},\"features\":{},\"breakoutId\":\"brk_1\"}"));
+            Assert.Equal("brk_1", observed?.BreakoutId);
+
+            var prepared = await c.PrepareWebBreakoutAsync(new WebBreakoutRequest
+            {
+                ExperienceId = "exp_paywall",
+                ProductId = "price_yearly",
+                ScreenState = new Dictionary<string, object> { ["plan"] = "yearly", ["annual"] = true },
+            });
+            Assert.Equal("brk_1", prepared.BreakoutId);
+            await c.OpenWebBreakoutAsync(prepared);
+            var started = await c.StartWebBreakoutAsync(new WebBreakoutRequest { ExperienceId = "exp_paywall", ProductId = "price_yearly" });
+            Assert.Equal("brk_1", started.BreakoutId);
+
+            var parsedErr = Wire.ParseError(JObject.Parse("{\"code\":\"claim_expired\",\"message\":\"Expired\",\"isWebFunnelError\":true,\"statusCode\":410,\"manageUrl\":\"https://demo.nuxie.app/manage\",\"retryAfterMs\":2500,\"isRetryable\":false}"));
+            var webErr = Assert.IsType<WebFunnelException>(parsedErr);
+            Assert.Equal("claim_expired", webErr.Code);
+            Assert.Equal(410, webErr.StatusCode);
+            Assert.Equal("https://demo.nuxie.app/manage", webErr.ManageUrl);
+            Assert.Equal(2500L, webErr.RetryAfterMs);
+            Assert.False(webErr.IsRetryable);
+        }
     }
 }
