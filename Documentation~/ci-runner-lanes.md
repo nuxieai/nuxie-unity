@@ -46,15 +46,11 @@ no installation. The default full `python3 scripts/check.py` still requires a
 licensed Unity Editor and both mobile modules, including `check-unity.py
 --packed`. Lane splitting does not claim licensed player qualification.
 
-Under runner policy2, native preparation requires the fixed root-issued public
-qualification at `/etc/nuxie/buildkite-native-producer-qualifications.json` on
-Linux or `/Library/NuxieBuildkite/native-producer-qualifications.json` on Mac.
-The receipt binds the exact canonical producer repository/revision, complete
-executing frontend/control hashes, and platform/profile/capability. Missing or
-mismatched approval rejects before checkout or producer execution; dirty,
-untracked or changed frontend bytes reject before the isolated child. Produced
-artifacts are independently checked against their exact native receipt. Safe
-supplied receipts still skip producer execution. No job-selected receipt path,
-automatic approval, pin update or cache eligibility is granted. Legacy readiness
-commands remain unchanged; actual native and installed-host qualification is
-still required before activating these source modes.
+Under runner policy v2, native preparation checks out the exact `NATIVE-PINS.json`
+revision (refusing dirty or symlinked native checkouts), disables local
+runtime overrides (`NUX_RUNTIME_USE_LOCAL=0` and `NUX_MACHINE_USE_LOCAL=0`),
+and verifies the produced `sdk-artifacts.json` receipt (`sourceRevision`,
+`sourceDirty`, artifact sizes, and SHA-256 digests) via
+`scripts/bazel/native_artifacts.py`. Safe supplied receipts (`NUXIE_*_ARTIFACTS`)
+still skip producer execution after the same receipt verification. Legacy
+readiness commands remain unchanged.

@@ -24,16 +24,31 @@ class NativePreparationTests(unittest.TestCase):
         self.upstream = Path(self.temporary.name) / 'upstream'
         self.upstream.mkdir()
         self.git('init', '-q', cwd=self.upstream)
+        helper = self.upstream / 'scripts/bazel/helper_module.py'
+        helper.parent.mkdir(parents=True)
+        helper.write_text("LABEL = 'sibling-import-ok'\n")
         producer = self.upstream / 'scripts/bazel/sdk.py'
-        producer.parent.mkdir(parents=True)
-        producer.write_text('''import json
+        producer.write_text('''import hashlib
+import json
 import os
 from pathlib import Path
+import subprocess
 import sys
+from helper_module import LABEL
 args = sys.argv[1:]
 out = Path(args[args.index('--output') + 1])
 out.mkdir(parents=True, exist_ok=True)
-(out / 'invocation.json').write_text(json.dumps({'args': args, 'runtime_local': os.environ.get('NUX_RUNTIME_USE_LOCAL'), 'machine_local': os.environ.get('NUX_MACHINE_USE_LOCAL')}))
+data = b'prepared native product'
+(out / 'product.aar').write_bytes(data)
+revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+(out / 'sdk-artifacts.json').write_text(json.dumps({
+    'schemaVersion': 1,
+    'sdk': 'android',
+    'sourceRevision': revision,
+    'sourceDirty': False,
+    'artifacts': [{'path': 'product.aar', 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}],
+}))
+(out / 'invocation.json').write_text(json.dumps({'args': args, 'label': LABEL, 'runtime_local': os.environ.get('NUX_RUNTIME_USE_LOCAL'), 'machine_local': os.environ.get('NUX_MACHINE_USE_LOCAL')}))
 ''')
         (self.upstream / 'SDK.txt').write_text('original SDK source\n')
         self.git('add', '.', cwd=self.upstream)
@@ -143,6 +158,42 @@ out.mkdir(parents=True, exist_ok=True)
             with self.assertRaisesRegex(ValueError, 'NATIVE-PINS'):
                 prepare(self.root, ['android'])
         self.assertFalse((self.root / '.native/android').exists())
+
+    def test_policy_v2_runs_without_host_qualification_and_keeps_receipt_checks(self):
+        with patch.dict(os.environ, {'NUXIE_CI_RUNNER_POLICY_VERSION': '2', 'NUXIE_CI_RUNNER_PROFILE': 'linux-native'}):
+            selected = prepare(self.root, ['android'])
+        manifest = self.root / '.native/artifacts/android/sdk-artifacts.json'
+        self.assertEqual(selected, {'android': manifest})
+        invocation = json.loads((manifest.parent / 'invocation.json').read_text())
+        self.assertEqual(invocation['label'], 'sibling-import-ok')
+        self.assertEqual(invocation['runtime_local'], '0')
+        self.assertEqual(invocation['machine_local'], '0')
+        self.assertFalse((self.root / '.native/android/scripts/bazel/__pycache__').exists())
+
+    def test_corrupted_producer_receipt_is_rejected(self):
+        producer = self.upstream / 'scripts/bazel/sdk.py'
+        producer.write_text(producer.read_text() + "\n(out / 'product.aar').write_bytes(b'corrupted bytes')\n")
+        self.git('add', 'scripts/bazel/sdk.py', cwd=self.upstream)
+        self.git('-c', 'user.name=Native test', '-c', 'user.email=test@nuxie.test', 'commit', '-qm', 'corrupt receipt', cwd=self.upstream)
+        revision = self.git('rev-parse', 'HEAD', cwd=self.upstream).strip()
+        (self.root / 'NATIVE-PINS.json').write_text(json.dumps({'android': {'repository': str(self.upstream), 'revision': revision}}))
+        with self.assertRaisesRegex(ValueError, 'Artifact (size|SHA-256) changed'):
+            prepare(self.root, ['android'])
+
+    def test_symlinked_native_parent_or_lock_has_no_external_write(self):
+        outside = Path(self.temporary.name) / 'outside'
+        outside.mkdir()
+        native = self.root / '.native'
+        native.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'symlinked native'):
+            prepare(self.root, ['android'])
+        self.assertEqual(list(outside.iterdir()), [])
+        native.unlink()
+        native.mkdir()
+        (native / '.prepare.lock').symlink_to(outside / 'lock')
+        with self.assertRaisesRegex(ValueError, 'symlinked native'):
+            prepare(self.root, ['android'])
+        self.assertFalse((outside / 'lock').exists())
 
 
 if __name__ == '__main__':
