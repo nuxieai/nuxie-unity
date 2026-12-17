@@ -19,6 +19,14 @@ namespace Nuxie.Unity.Internal
             using (var jr = new JsonTextReader(sr) { DateParseHandling = DateParseHandling.None })
                 return JObject.Load(jr);
         }
+        internal static JObject ObjectNoDateParsing(string value)
+        {
+            using (var stringReader = new System.IO.StringReader(value))
+            using (var jsonReader = new JsonTextReader(stringReader) { DateParseHandling = DateParseHandling.None, MaxDepth = 160 })
+            {
+                return JObject.Load(jsonReader);
+            }
+        }
         internal static string Encode(JObject value) => value.ToString(Formatting.None);
         internal static string String(JObject value, string key) => value[key]?.Type == JTokenType.String ? (string)value[key] : throw Invalid("Missing string: " + key);
         internal static string NullableString(JObject value, string key) => value[key] == null || value[key].Type == JTokenType.Null ? null : String(value, key);

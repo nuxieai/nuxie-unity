@@ -37,7 +37,7 @@ swift_library(
     generates_header = True,
     generated_header_name = "NuxieUnityBridge.h",
     srcs = glob(["Runtime/Plugins/iOS/*.swift"]),
-    deps = ["@nuxie_native_ios//:sdk"],
+    deps = ["@nuxie_native_ios//:nux", "@nuxie_native_ios//:sdk"],
     data = ["@nuxie_native_ios//:resources"],
     copts = ["-swift-version", "5", "-strict-concurrency=complete"],
     features = ["swift.enable_library_evolution", "swift.emit_swiftinterface"],
@@ -50,7 +50,7 @@ swift_library(
     testonly = True,
     module_name = "NuxieUnityBridgeTests",
     srcs = glob(["Native~/iOS/Tests/NuxieUnityBridgeTests/*.swift"]),
-    deps = [":ios_bridge", "@nuxie_native_ios//:sdk"],
+    deps = [":ios_bridge", "@nuxie_native_ios//:nux", "@nuxie_native_ios//:sdk"],
     copts = ["-swift-version", "5"],
     target_compatible_with = ["@platforms//os:ios"],
 )

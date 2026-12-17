@@ -51,10 +51,15 @@ namespace Nuxie.Unity.Editor
             var target = project.GetUnityFrameworkTargetGuid();
             // PBXProject owns serialization and reuses matching package references on append exports.
             var reference = project.AddRemotePackageReferenceAtRevision((string)pin["repository"],(string)pin["revision"]);
+            project.AddRemotePackageFrameworkToProject(target,"Nux",reference,false);
             project.AddRemotePackageFrameworkToProject(target,"Nuxie",reference,false);
-            var resource = project.FindFileGuidByProjectPath("Nuxie_Nuxie.bundle");
-            if (string.IsNullOrEmpty(resource)) resource = project.AddFile("Nuxie_Nuxie.bundle","Nuxie_Nuxie.bundle",PBXSourceTree.Build);
-            project.AddFileToBuildSection(target,project.AddResourcesBuildPhase(target),resource);
+            var resourcesPhase = project.AddResourcesBuildPhase(target);
+            foreach (var bundleName in new[] { "Nuxie_Nuxie.bundle", "Nuxie_NuxEngine.bundle" })
+            {
+                var resource = project.FindFileGuidByProjectPath(bundleName);
+                if (string.IsNullOrEmpty(resource)) resource = project.AddFile(bundleName,bundleName,PBXSourceTree.Build);
+                project.AddFileToBuildSection(target,resourcesPhase,resource);
+            }
             project.SetBuildProperty(target,"SWIFT_VERSION","5.0");
             project.AddBuildPropertyForConfig(project.BuildConfigByName(target,"Debug"),"SWIFT_ACTIVE_COMPILATION_CONDITIONS","DEBUG");
             project.SetBuildProperty(target,"CLANG_ENABLE_MODULES","YES");

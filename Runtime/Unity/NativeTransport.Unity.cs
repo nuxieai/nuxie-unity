@@ -1,6 +1,7 @@
 #if UNITY_5_3_OR_NEWER
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using UnityEngine;
@@ -9,12 +10,7 @@ namespace Nuxie.Unity.Internal
 {
     internal sealed partial class NativeTransport
     {
-        private NativeDispatcher dispatcher;
         private bool attached;
-#if UNITY_ANDROID && !UNITY_EDITOR
-        private AndroidJavaObject bridge;
-        private AndroidCallback callback;
-#endif
         public string Platform
         {
             get {
@@ -36,46 +32,85 @@ namespace Nuxie.Unity.Internal
             if (Platform == "editor") throw new NuxieException("unsupportedPlatform","Editor calls require the explicitly selected simulator");
             if (!attached)
             {
-                dispatcher = NativeDispatcher.Create(Receive);
+                SharedNativeChannel.Attach(Receive, NotifyFrameTick);
+                attached = true;
+            }
+            SharedNativeChannel.Dispatch(request);
+        }
+        private void DetachNative()
+        {
+            if (!attached) return;
+            attached = false;
+            SharedNativeChannel.Detach(Receive, NotifyFrameTick);
+        }
+    }
+    internal static class SharedNativeChannel
+    {
+        private static readonly List<Action<string>> Receivers = new List<Action<string>>();
+        private static readonly List<Action> FrameHooks = new List<Action>();
+        private static NativeDispatcher dispatcher;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private static AndroidJavaObject bridge;
+        private static AndroidCallback callback;
+#endif
+        internal static void Attach(Action<string> receive, Action onFrame = null)
+        {
+            if (Receivers.Contains(receive)) return;
+            if (Receivers.Count == 0)
+            {
+                dispatcher = NativeDispatcher.Create(Broadcast, BroadcastFrame);
                 try
                 {
 #if UNITY_IOS && !UNITY_EDITOR
-                NativeDispatcher.IosReceiver = dispatcher.Enqueue;
-                nuxie_unity_attach(IosCallbackRoot);
+                    NativeDispatcher.IosReceiver = dispatcher.Enqueue;
+                    nuxie_unity_attach(IosCallbackRoot);
 #elif UNITY_ANDROID && !UNITY_EDITOR
-                using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
-                {
-                    if (activity == null) throw new NuxieException("missingActivity","No current Android Activity");
-                    callback = new AndroidCallback(dispatcher.Enqueue);
-                    bridge = new AndroidJavaObject("ai.nuxie.unity.NuxieUnityBridge",activity,callback);
-                }
+                    using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                    using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+                    {
+                        if (activity == null) throw new NuxieException("missingActivity","No current Android Activity");
+                        callback = new AndroidCallback(dispatcher.Enqueue);
+                        bridge = new AndroidJavaObject("ai.nuxie.unity.NuxieUnityBridge",activity,callback);
+                    }
 #endif
-                    attached = true;
                 }
                 catch
                 {
-                    if (dispatcher != null) { dispatcher.Stop(); UnityEngine.Object.Destroy(dispatcher.gameObject); }
+                    if (dispatcher != null) { dispatcher.Stop(); UnityEngine.Object.Destroy(dispatcher.gameObject); dispatcher = null; }
                     NativeDispatcher.IosReceiver = null;
                     throw;
                 }
             }
+            Receivers.Add(receive);
+            if (onFrame != null && !FrameHooks.Contains(onFrame)) FrameHooks.Add(onFrame);
+        }
+        internal static void Dispatch(string request)
+        {
 #if UNITY_IOS && !UNITY_EDITOR
             nuxie_unity_dispatch(request);
 #elif UNITY_ANDROID && !UNITY_EDITOR
             bridge.Call("dispatch",request);
 #endif
         }
-        private void DetachNative()
+        internal static void Detach(Action<string> receive, Action onFrame = null)
         {
-            if (!attached) return;
+            if (onFrame != null) FrameHooks.Remove(onFrame);
+            if (!Receivers.Remove(receive) || Receivers.Count > 0) return;
+            FrameHooks.Clear();
 #if UNITY_IOS && !UNITY_EDITOR
             nuxie_unity_detach(); NativeDispatcher.IosReceiver = null;
 #elif UNITY_ANDROID && !UNITY_EDITOR
             bridge?.Call("invalidate"); bridge?.Dispose(); bridge = null; callback = null;
 #endif
-            if (dispatcher != null) { dispatcher.Stop(); UnityEngine.Object.Destroy(dispatcher.gameObject); }
-            attached = false;
+            if (dispatcher != null) { dispatcher.Stop(); UnityEngine.Object.Destroy(dispatcher.gameObject); dispatcher = null; }
+        }
+        private static void Broadcast(string message)
+        {
+            foreach (var receiver in Receivers.ToArray()) receiver(message);
+        }
+        private static void BroadcastFrame()
+        {
+            foreach (var hook in FrameHooks.ToArray()) hook();
         }
 #if UNITY_IOS && !UNITY_EDITOR
         private delegate void NativeCallback(IntPtr bytes);
@@ -103,25 +138,30 @@ namespace Nuxie.Unity.Internal
         internal static Action<string> IosReceiver;
         private readonly ConcurrentQueue<string> queue = new ConcurrentQueue<string>();
         private Action<string> receiver;
+        private Action frameTick;
         private bool previousRunInBackground;
         private volatile bool stopped;
-        internal static NativeDispatcher Create(Action<string> receiver)
+        internal static NativeDispatcher Create(Action<string> receiver, Action frameTick = null)
         {
             var host = new GameObject("Nuxie Dispatcher") { hideFlags = HideFlags.HideInHierarchy };
             DontDestroyOnLoad(host); var dispatcher = host.AddComponent<NativeDispatcher>();
             dispatcher.previousRunInBackground = Application.runInBackground;
             Application.runInBackground = true;
-            dispatcher.receiver = receiver; return dispatcher;
+            dispatcher.receiver = receiver; dispatcher.frameTick = frameTick; return dispatcher;
         }
         internal void Enqueue(string message) { if (!stopped) queue.Enqueue(message); }
         internal void Stop()
         {
             if (stopped) return;
-            stopped = true; receiver = null;
+            stopped = true; receiver = null; frameTick = null;
             Application.runInBackground = previousRunInBackground;
             while (queue.TryDequeue(out _)) { }
         }
-        private void Update() { for (int i = 0; i < 128 && queue.TryDequeue(out var message); i++) receiver?.Invoke(message); }
+        private void Update()
+        {
+            for (int i = 0; i < 128 && queue.TryDequeue(out var message); i++) receiver?.Invoke(message);
+            if (!stopped) frameTick?.Invoke();
+        }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         { MainThreadId = Thread.CurrentThread.ManagedThreadId; Nuxie.ResetRuntime(); IosReceiver = null; }
