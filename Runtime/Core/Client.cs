@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -48,6 +49,7 @@ namespace Nuxie.Unity.Internal
         private long identityEpoch;
         private bool changingIdentity;
         private bool detached;
+        private int activeUrlChecks;
         private FeatureSnapshot pendingIdentitySnapshot;
         private INuxiePurchaseController controller;
         public NuxieStatus Status { get; private set; } = new NuxieStatus(NuxieStatusKind.Unconfigured);
@@ -171,11 +173,25 @@ namespace Nuxie.Unity.Internal
         {
             transport.CheckThread();
             if (detached) throw new NuxieException("runtimeDetached", "The Unity runtime detached");
+            if (shutdown != null) throw new NuxieException("shuttingDown", "Wait for shutdown before checking web claim URLs");
             if (string.IsNullOrWhiteSpace(url)) return false;
             var options = new JObject();
             if (claimQueryParameter != null) options["claimQueryParameter"] = Wire.Text(claimQueryParameter, "claimQueryParameter");
-            var raw = await transport.Invoke("canHandleWebClaimUrl", new JObject { ["url"] = url, ["options"] = Wire.Encode(options) });
-            return Wire.Bool(Wire.Object(raw), "canHandle");
+            activeUrlChecks++;
+            try
+            {
+                var raw = await transport.Invoke("canHandleWebClaimUrl", new JObject { ["url"] = url, ["options"] = Wire.Encode(options) });
+                return Wire.Bool(Wire.Object(raw), "canHandle");
+            }
+            finally
+            {
+                activeUrlChecks--;
+                if (activeUrlChecks == 0 && setup == null && shutdown == null &&
+                    Status.State != NuxieStatusKind.Configured && Status.State != NuxieStatusKind.Configuring)
+                {
+                    transport.Dispose();
+                }
+            }
         }
         public async Task<WebClaimRedemptionResult> HandleDeepLinkAsync(string url, string claimQueryParameter = null)
         {
@@ -282,7 +298,13 @@ namespace Nuxie.Unity.Internal
                         else if (pendingIdentitySnapshot == null || IsNewerOrEqual(snapshot,pendingIdentitySnapshot)) pendingIdentitySnapshot = snapshot;
                         break;
                     case "appAction": var e = (JObject)p["experience"]; actions.Send(new AppAction(Wire.String(p,"name"),Wire.Map(p["payload"]),new ExperienceRef(Wire.String(e,"experienceId"),(string)e["experienceVersion"]))); break;
-                    case "webClaimRedeemed": webClaims.Send(Wire.WebClaimRedemption(p)); break;
+                    case "webClaimRedeemed":
+                        if (changingIdentity || shutdown != null || Status.State != NuxieStatusKind.Configured) break;
+                        if (p["identityGeneration"] != null && p["identityGeneration"].Type != JTokenType.Null &&
+                            ulong.Parse(Wire.String(p, "identityGeneration"), CultureInfo.InvariantCulture) < Features.IdentityGeneration)
+                            break;
+                        webClaims.Send(Wire.WebClaimRedemption(p));
+                        break;
                     case "purchase": case "restore": _ = CompleteCommerce(Wire.String(v,"name"),p); break;
                     case "error": Report(new NuxieException((string)p["code"] ?? "nativeError",(string)p["message"] ?? "Native operation failed")); break;
                 }

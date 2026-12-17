@@ -112,6 +112,7 @@ public final class NuxieUnityBridge: NSObject {
           self.session = nil; Self.owner = nil; Self.configurationKey = nil
           resolve(nil)
         case "identify":
+          self.clearBreakoutCache()
           let options = try object(arguments["properties"])
           sdk.identify(try required(arguments, "customerId"), userProperties: options["properties"] as? [String: Any],
             userPropertiesSetOnce: options["propertiesSetOnce"] as? [String: Any])
@@ -217,7 +218,12 @@ public final class NuxieUnityBridge: NSObject {
           ]
           if let statusCode = webError.statusCode { userInfo["statusCode"] = statusCode }
           if let manageURL = webError.manageURL { userInfo["manageUrl"] = manageURL.absoluteString }
-          if let retryAfter = webError.retryAfter { userInfo["retryAfterMs"] = Int64((retryAfter * 1_000).rounded()) }
+          if let retryAfter = webError.retryAfter {
+            let ms = (retryAfter * 1_000).rounded()
+            if ms.isFinite && ms >= 0 && ms < Double(Int64.max) {
+              userInfo["retryAfterMs"] = Int64(ms)
+            }
+          }
           let nsError = NSError(domain: "ai.nuxie.webfunnel", code: webError.statusCode ?? 1, userInfo: userInfo)
           reject(webError.code, webError.message, nsError)
           return
@@ -252,7 +258,11 @@ public final class NuxieUnityBridge: NSObject {
        Int64((cached.expiresAt.timeIntervalSince1970 * 1_000).rounded()) == expiresAtMs {
       return cached
     }
-    return WebBreakoutSession(breakoutId: breakoutId, entryURL: entryURL, expiresAt: Date(timeIntervalSince1970: Double(expiresAtMs) / 1_000.0))
+    throw WebFunnelError(
+      code: "breakout_identity_mismatch",
+      message: "Breakout checkout session is no longer active or belongs to a different account; prepare a fresh session.",
+      isRetryable: false
+    )
   }
 }
 
@@ -309,7 +319,14 @@ private func parseBreakoutRequest(_ input: [String: Any]) throws -> WebBreakoutR
         else {
           let dbl = num.doubleValue
           if !dbl.isFinite { throw failure("invalidArgument", "screenState.\(key) must be finite") }
-          screenState[key] = (floor(dbl) == dbl && dbl >= Double(Int.min) && dbl <= Double(Int.max)) ? .int(num.intValue) : .double(dbl)
+          let signed = num.int64Value
+          if !CFNumberIsFloatType(num), NSNumber(value: signed).compare(num) == .orderedSame {
+            screenState[key] = .int(Int(signed))
+          } else if floor(dbl) == dbl, dbl >= -9_007_199_254_740_991.0, dbl <= 9_007_199_254_740_991.0 {
+            screenState[key] = .int(Int(dbl))
+          } else {
+            screenState[key] = .double(dbl)
+          }
         }
       } else { throw failure("invalidArgument", "screenState.\(key) must be a scalar value") }
     }

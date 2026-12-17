@@ -13,7 +13,12 @@ namespace Nuxie.Unity.Internal
         internal static NuxieException Invalid(string message) => new NuxieException("invalidArgument", message);
         internal static string Text(string value, string name) => !string.IsNullOrWhiteSpace(value) ? value : throw Invalid(name + " must not be empty");
         internal static int PositiveInt(int value, string name) => value >= 1 ? value : throw Invalid(name + " must be a positive integer");
-        internal static JObject Object(string value) => JObject.Parse(value);
+        internal static JObject Object(string value)
+        {
+            using (var sr = new System.IO.StringReader(value))
+            using (var jr = new JsonTextReader(sr) { DateParseHandling = DateParseHandling.None })
+                return JObject.Load(jr);
+        }
         internal static string Encode(JObject value) => value.ToString(Formatting.None);
         internal static string String(JObject value, string key) => value[key]?.Type == JTokenType.String ? (string)value[key] : throw Invalid("Missing string: " + key);
         internal static string NullableString(JObject value, string key) => value[key] == null || value[key].Type == JTokenType.Null ? null : String(value, key);
@@ -116,6 +121,7 @@ namespace Nuxie.Unity.Internal
                 else if (pair.Value is bool b) result.Add(pair.Key, b);
                 else if (pair.Value is byte || pair.Value is sbyte || pair.Value is short || pair.Value is ushort || pair.Value is int || pair.Value is uint || pair.Value is long || pair.Value is ulong || pair.Value is float || pair.Value is double || pair.Value is decimal)
                 {
+                    if (pair.Value is ulong unsigned && unsigned > (ulong)long.MaxValue) throw Invalid("ScreenState integer exceeds signed 64-bit range");
                     double n = Convert.ToDouble(pair.Value, CultureInfo.InvariantCulture);
                     if (double.IsNaN(n) || double.IsInfinity(n)) throw Invalid("ScreenState must contain finite numbers");
                     result.Add(pair.Key, new JValue(pair.Value));
