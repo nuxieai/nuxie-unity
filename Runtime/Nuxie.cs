@@ -5,6 +5,6 @@ namespace Nuxie.Unity
     {
         private static Client client;
         public static INuxieClient Client => client ?? (client = new Client(new NativeTransport()));
-        internal static void ResetRuntime() { client?.Detach(); client = null; }
+        internal static void ResetRuntime() { client?.Detach(); client = null; Nux.ResetRuntime(); }
     }
 }

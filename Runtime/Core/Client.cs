@@ -287,7 +287,8 @@ namespace Nuxie.Unity.Internal
         {
             try
             {
-                var v = Wire.Object(message);
+                var v = Wire.ObjectNoDateParsing(message);
+                if (v["standalone"]?.Type == JTokenType.Boolean && (bool)v["standalone"]) return;
                 if ((string)v["session"] != session || session == null) return;
                 var p = (JObject)v["payload"];
                 switch (Wire.String(v,"name"))

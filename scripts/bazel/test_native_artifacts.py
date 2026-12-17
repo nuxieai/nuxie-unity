@@ -189,6 +189,7 @@ class NativeArtifactsTests(unittest.TestCase):
         self.assertIn("deps = [':ios_simulator_release_arm64_NuxEngine', ':machine']", build)
         self.assertIn("deps = [':ios_simulator_release_arm64_NuxEngine', ':ios_simulator_release_arm64_Nux', ':ios_simulator_release_arm64_NuxMachine', ':ios_simulator_release_arm64_headers']", build)
         self.assertIn("deps = [':ios_simulator_release_x86_64_NuxEngine', ':ios_simulator_release_x86_64_Nux', ':ios_simulator_release_x86_64_headers']", build)
+        self.assertIn("alias(name = 'nux'", build)
         self.assertIn("artifacts/runtime/NuxMachine.xcframework/ios-arm64-simulator/Headers/NuxMachineC", build)
         self.assertIn("@apple_support//constraints:simulator", build)
         self.assertIn("@platforms//cpu:x86_64", build)

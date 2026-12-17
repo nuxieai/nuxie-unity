@@ -20,6 +20,9 @@ public final class NuxieUnityBridge: NSObject {
   private lazy var purchases = NuxiePurchaseDelegateBridge { [weak self] name, payload in
     Task { @MainActor [weak self] in self?.send(name, payload) }
   }
+  private lazy var standalone = UnityNuxStandaloneBridge { [weak self] json in
+    Task { @MainActor [weak self] in self?.emit?(json) }
+  }
   @MainActor private lazy var delegate = NuxieDelegateBridge { [weak self] name, payload in self?.send(name, payload) }
 
   @objc public func invalidate() {
@@ -27,6 +30,7 @@ public final class NuxieUnityBridge: NSObject {
       self.snapshotSubscription?.cancel()
       self.purchases.cancelPending()
       self.clearBreakoutCache()
+      self.standalone.cancelAll(reason: "bridge_invalidated")
       self.session = nil
       self.emit = nil
       if Self.owner === self {
@@ -46,10 +50,82 @@ public final class NuxieUnityBridge: NSObject {
      "state": String(describing: value.state), "all": value.all.mapValues(featureAccessDictionary)]
   }
 
+  private static let standaloneMethods: Set<String> = [
+    "nuxPreload",
+    "nuxPresent",
+    "nuxUpdateResources",
+    "nuxSetColorScheme",
+    "nuxUpdateHandlers",
+    "nuxDismiss",
+    "completeNuxExternCall",
+    "completeNuxStoreProduct",
+    "completeNuxStoreHas",
+    "completeNuxStoreStatus",
+  ]
+
   @objc public func invoke(_ method: String, arguments: [String: Any],
     resolve: @escaping (Any?) -> Void, reject: @escaping (String, String, NSError?) -> Void) {
     Task { @MainActor in
       do {
+        if Self.standaloneMethods.contains(method) {
+          switch method {
+          case "nuxPreload":
+            try await self.standalone.preload(sourceJson: try required(arguments, "sourceJson"))
+            resolve(nil)
+          case "nuxPresent":
+            try await self.standalone.present(startPayloadJson: try required(arguments, "startPayloadJson"))
+            resolve(nil)
+          case "nuxUpdateResources":
+            try self.standalone.updateResources(
+              sessionId: try required(arguments, "sessionId"),
+              resourcesJson: try required(arguments, "resourcesJson")
+            )
+            resolve(nil)
+          case "nuxSetColorScheme":
+            try self.standalone.setColorScheme(
+              sessionId: try required(arguments, "sessionId"),
+              colorScheme: try required(arguments, "colorScheme")
+            )
+            resolve(nil)
+          case "nuxUpdateHandlers":
+            try self.standalone.updateHandlers(
+              sessionId: try required(arguments, "sessionId"),
+              handlersJson: try required(arguments, "handlersJson")
+            )
+            resolve(nil)
+          case "nuxDismiss":
+            let reason = arguments["reason"] as? String
+            await self.standalone.dismiss(sessionId: try required(arguments, "sessionId"), reason: reason)
+            resolve(nil)
+          case "completeNuxExternCall":
+            self.standalone.completeExternCall(
+              requestId: try required(arguments, "requestId"),
+              resultJson: try required(arguments, "resultJson")
+            )
+            resolve(nil)
+          case "completeNuxStoreProduct":
+            self.standalone.completeStoreProduct(
+              requestId: try required(arguments, "requestId"),
+              responseJson: try required(arguments, "responseJson")
+            )
+            resolve(nil)
+          case "completeNuxStoreHas":
+            self.standalone.completeStoreHas(
+              requestId: try required(arguments, "requestId"),
+              responseJson: try required(arguments, "responseJson")
+            )
+            resolve(nil)
+          case "completeNuxStoreStatus":
+            self.standalone.completeStoreStatus(
+              requestId: try required(arguments, "requestId"),
+              status: try required(arguments, "status")
+            )
+            resolve(nil)
+          default:
+            throw failure("invalidMethod", "Unsupported standalone bridge method")
+          }
+          return
+        }
         if method != "configure" && method != "canHandleWebClaimUrl" {
           guard Self.owner === self, let session = self.session, arguments["session"] as? String == session else {
             throw failure("sessionExpired", "Configure Nuxie in this Unity runtime before calling its API")
@@ -228,8 +304,13 @@ public final class NuxieUnityBridge: NSObject {
           reject(webError.code, webError.message, nsError)
           return
         }
-        let error = error as NSError
-        reject(error.userInfo["code"] as? String ?? "nativeError", error.localizedDescription, error)
+        let nsError = error as NSError
+        if let code = nsError.userInfo["code"] as? String {
+          reject(code, nsError.localizedDescription, nsError)
+        } else {
+          let (nuxCode, nuxMessage) = UnityNuxStandaloneBridge.errorCodeAndMessage(error)
+          reject(nuxCode == "nuxError" ? "nativeError" : nuxCode, nuxMessage, nsError)
+        }
       }
     }
   }

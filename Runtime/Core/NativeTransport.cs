@@ -8,6 +8,8 @@ namespace Nuxie.Unity.Internal
     {
         private readonly Dictionary<string,TaskCompletionSource<string>> pending = new Dictionary<string,TaskCompletionSource<string>>();
         public event Action<string> Event;
+        internal event Action FrameTick;
+        internal void NotifyFrameTick() => FrameTick?.Invoke();
         public Task<string> Invoke(string method, JObject arguments)
         {
             CheckThread();
@@ -22,7 +24,7 @@ namespace Nuxie.Unity.Internal
         {
             try
             {
-                var envelope = Wire.Object(message);
+                var envelope = Wire.ObjectNoDateParsing(message);
                 var id = (string)envelope["requestId"];
                 if (id == null) { Event?.Invoke(message); return; }
                 if (!pending.TryGetValue(id,out var completion)) return;
@@ -32,11 +34,18 @@ namespace Nuxie.Unity.Internal
             }
             catch (Exception e) { Event?.Invoke(Wire.Encode(new JObject { ["name"] = "transportError", ["message"] = e.Message })); }
         }
+        internal void DetachIfIdle()
+        {
+            if (pending.Count == 0)
+            {
+                DetachNative();
+            }
+        }
         public void Dispose()
         {
             DetachNative();
             foreach (var completion in pending.Values) completion.TrySetException(new NuxieException("sessionExpired","Unity runtime detached"));
-            pending.Clear(); Event = null;
+            pending.Clear(); Event = null; FrameTick = null;
         }
 #if !UNITY_5_3_OR_NEWER
         public string Platform => "unsupported";

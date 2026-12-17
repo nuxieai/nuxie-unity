@@ -17,8 +17,9 @@ import java.lang.ref.WeakReference
 class NuxieUnityBridge(activity: android.app.Activity, private val callback: Callback) {
   interface Callback { fun onMessage(message: String) }
   @Volatile private var activityReference = WeakReference(activity)
+  private val initialActivityReference = WeakReference(activity)
   private val context = activity.applicationContext
-  private val application: android.app.Application? = activity.application
+  private val application: android.app.Application? = activity.application ?: (activity.applicationContext as? android.app.Application)
   private val lifecycleCallbacks = object : android.app.Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
       activityReference = WeakReference(activity)
@@ -39,6 +40,16 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
   init {
     application?.registerActivityLifecycleCallbacks(lifecycleCallbacks)
   }
+  private fun resolveCurrentActivity(): android.app.Activity? {
+    val unityCurrent = runCatching {
+      val clazz = Class.forName("com.unity3d.player.UnityPlayer")
+      clazz.getField("currentActivity").get(null) as? android.app.Activity
+    }.getOrNull()?.takeUnless { it.isFinishing || it.isDestroyed }
+    if (unityCurrent != null) return unityCurrent
+    val tracked = activityReference.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+    if (tracked != null) return tracked
+    return initialActivityReference.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+  }
   companion object {
     const val NAME = "Nuxie"
     private const val BRIDGE_CONTRACT_VERSION = 2
@@ -50,6 +61,12 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
   private var snapshotJob: Job? = null
   private val cachedBreakoutSessions = LinkedHashMap<String, WebBreakoutSession>()
   private val purchases = NuxiePurchaseDelegateBridge(emitEvent = { name, value -> scope.launch { send(name, value) } })
+  private val standalone = UnityNuxStandaloneBridge(
+    applicationContext = context,
+    scope = scope,
+    activityProvider = { resolveCurrentActivity() },
+    emitMessage = { message -> callback.onMessage(message) },
+  )
   private val listener = object : NuxieListener {
     override fun onAppActionRequested(sdk: Nuxie, action: AppAction) {
       scope.launch { send("appAction", mapOf("name" to action.name,
@@ -67,6 +84,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
     application?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
     scope.launch {
       snapshotJob?.cancel(); purchases.cancelPending("runtime_invalidated"); cachedBreakoutSessions.clear()
+      standalone.cancelAll("runtime_invalidated")
       session = null
       if (owner.get() === this@NuxieUnityBridge) { owner.clear(); if (Nuxie.listener === listener) Nuxie.listener = null }
       scope.cancel()
@@ -114,6 +132,16 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
         "restorePurchases" -> restorePurchases(s, promise)
         "completePurchase" -> completePurchase(s, a.getString("requestId"), a.getString("result"), promise)
         "completeRestore" -> completeRestore(s, a.getString("requestId"), a.getString("result"), promise)
+        "nuxPreload" -> run(promise) { standalone.preload(a.getString("sourceJson")); null }
+        "nuxPresent" -> run(promise) { standalone.present(a.getString("startPayloadJson")); null }
+        "nuxUpdateResources" -> run(promise) { standalone.updateResources(a.getString("sessionId"), a.getString("resourcesJson")); null }
+        "nuxSetColorScheme" -> run(promise) { standalone.setColorScheme(a.getString("sessionId"), a.getString("colorScheme")); null }
+        "nuxUpdateHandlers" -> run(promise) { standalone.updateHandlers(a.getString("sessionId"), a.getString("handlersJson")); null }
+        "nuxDismiss" -> run(promise) { standalone.dismiss(a.getString("sessionId"), if (a.has("reason") && !a.isNull("reason")) a.getString("reason") else null); null }
+        "completeNuxExternCall" -> run(promise) { standalone.completeExternCall(a.getString("requestId"), a.getString("resultJson")); null }
+        "completeNuxStoreProduct" -> run(promise) { standalone.completeStoreProduct(a.getString("requestId"), a.getString("responseJson")); null }
+        "completeNuxStoreHas" -> run(promise) { standalone.completeStoreHas(a.getString("requestId"), a.getString("responseJson")); null }
+        "completeNuxStoreStatus" -> run(promise) { standalone.completeStoreStatus(a.getString("requestId"), a.getString("status")); null }
         else -> throw BridgeFailure("invalidMethod", "Unknown bridge method")
       }
     } catch (e: Exception) { promise.reject("invalidArgument", e.message, e) }
@@ -129,7 +157,15 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
         promise.resolve(block())
       } catch (error: WebFunnelException) {
         promise.reject(error.code, error.message, error)
-      } catch (error: Exception) { promise.reject((error as? BridgeFailure)?.code ?: "nativeError", error.message, error) }
+      } catch (error: Exception) {
+        val code = when (error) {
+          is BridgeFailure -> error.code
+          is UnityNuxBridgeFailure -> error.code
+          is ai.nuxie.nux.NuxError -> UnityNuxStandaloneBridge.errorCodeAndMessage(error).first
+          else -> "nativeError"
+        }
+        promise.reject(code, error.message, error)
+      }
     }
   }
   private fun configure(configuration: String, promise: Promise) = run(promise) {
@@ -147,7 +183,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
     owner = WeakReference(this); session = attached
     purchases.cancelPending("session_replaced"); snapshotJob?.cancel(); cachedBreakoutSessions.clear()
     try {
-      val activity = activityReference.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+      val activity = resolveCurrentActivity()
         ?: throw BridgeFailure("missingActivity", "The Unity Activity is no longer available")
       val config = NuxieConfiguration(apiKey = apiKey).apply {
         environment = if (input.optString("environment") == "development") NuxieEnvironment.DEVELOPMENT else NuxieEnvironment.PRODUCTION
