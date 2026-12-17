@@ -28,6 +28,10 @@ final class NuxieDelegateBridge: NuxieDelegate {
       ]
     )
   }
+
+  func nuxie(_ sdk: NuxieSDK, didRedeemWebClaim result: WebClaimRedemptionResult) {
+    emit("webClaimRedeemed", webClaimRedemptionDictionary(result))
+  }
 }
 
 func featureAccessDictionary(_ access: FeatureAccess) -> [String: Any] {
@@ -39,6 +43,48 @@ func featureAccessDictionary(_ access: FeatureAccess) -> [String: Any] {
     "balance": nuxieNullable(access.balance),
     "endsAtMs": nuxieNullable(access.ends.map { Int64(($0.timeIntervalSince1970 * 1_000).rounded()) }),
     "staleAtMs": nuxieNullable(access.staleAt.map { Int64(($0.timeIntervalSince1970 * 1_000).rounded()) }),
+  ]
+}
+
+func webClaimRedemptionDictionary(_ result: WebClaimRedemptionResult) -> [String: Any] {
+  let features = result.features.mapValues { access -> [String: Any] in
+    [
+      "active": access.active,
+      "unlimited": access.unlimited,
+      "balance": nuxieNullable(access.balance),
+      "endsAtMs": nuxieNullable(access.endsAt.map { Int64(($0.timeIntervalSince1970 * 1_000).rounded()) }),
+    ]
+  }
+  let webContext: [String: Any]? = result.webContext.map { ctx in
+    [
+      "experienceId": nuxieNullable(ctx.experienceId),
+      "productId": nuxieNullable(ctx.productId),
+      "returnScreen": nuxieNullable(ctx.returnScreen),
+      "quizAnswers": ctx.quizAnswers.mapValues(appActionValue),
+      "attribution": ctx.attribution,
+      "values": ctx.values.mapValues(appActionValue),
+    ]
+  }
+  return [
+    "status": result.status,
+    "outcome": result.outcome,
+    "kind": result.kind,
+    "isBreakoutReturn": result.isBreakoutReturn,
+    "personId": nuxieNullable(result.personId),
+    "verifiedEmail": nuxieNullable(result.verifiedEmail),
+    "stripeCustomerId": nuxieNullable(result.stripeCustomerId),
+    "entitlements": result.entitlements,
+    "features": features,
+    "webContext": nuxieNullable(webContext),
+    "breakoutId": nuxieNullable(result.breakoutId),
+  ]
+}
+
+func webBreakoutSessionDictionary(_ session: WebBreakoutSession) -> [String: Any] {
+  [
+    "breakoutId": session.breakoutId,
+    "entryUrl": session.entryURL.absoluteString,
+    "expiresAtMs": Int64((session.expiresAt.timeIntervalSince1970 * 1_000).rounded()),
   ]
 }
 

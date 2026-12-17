@@ -37,6 +37,7 @@ namespace Nuxie.Unity.Internal
         private readonly Observers<NuxieStatus> statuses;
         private readonly Observers<FeatureSnapshot> features;
         private readonly Observers<AppAction> actions;
+        private readonly Observers<WebClaimRedemptionResult> webClaims;
         private readonly Observers<NuxieException> errors;
         private readonly HashSet<string> purchases = new HashSet<string>();
         private Task setup;
@@ -57,6 +58,7 @@ namespace Nuxie.Unity.Internal
             errors = new Observers<NuxieException>(_ => { });
             statuses = new Observers<NuxieStatus>(Report); features = new Observers<FeatureSnapshot>(Report);
             actions = new Observers<AppAction>(Report);
+            webClaims = new Observers<WebClaimRedemptionResult>(Report);
         }
         private void Report(Exception e) => errors.Send(e as NuxieException ?? new NuxieException("observerError", e.Message, e));
         private void SetStatus(NuxieStatus value) { Status = value; statuses.Send(value); }
@@ -72,8 +74,9 @@ namespace Nuxie.Unity.Internal
             var input = new JObject { ["contract"] = Wire.BridgeContractVersion, ["apiKey"] = Wire.Text(transport.Platform == "ios" ? options.IosApiKey : options.AndroidApiKey,"Platform API key"),
                 ["environment"] = options.Environment.ToString().ToLowerInvariant(), ["logLevel"] = options.LogLevel.ToString().ToLowerInvariant(),
                 ["experiencesEnabled"] = options.ExperiencesEnabled, ["externalBilling"] = billing.Controller != null,
+                ["webCheckoutRouting"] = options.WebCheckoutRouting == WebCheckoutRouting.PreferWebBreakout ? "prefer_web_breakout" : "experience_controlled",
                 ["purchaseHandlingMode"] = billing.Controller != null ? "observer" : "full" };
-            if (!Enum.IsDefined(typeof(NuxieEnvironment), options.Environment) || !Enum.IsDefined(typeof(NuxieLogLevel),options.LogLevel)) throw Wire.Invalid("Invalid configuration enum");
+            if (!Enum.IsDefined(typeof(NuxieEnvironment), options.Environment) || !Enum.IsDefined(typeof(NuxieLogLevel),options.LogLevel) || !Enum.IsDefined(typeof(WebCheckoutRouting), options.WebCheckoutRouting)) throw Wire.Invalid("Invalid configuration enum");
             var key = Wire.Encode(input);
             if (setup != null || Status.State == NuxieStatusKind.Configured)
             {
@@ -164,6 +167,52 @@ namespace Nuxie.Unity.Internal
             var result = await Invoke("navigate", new JObject { ["url"] = Wire.Text(url, "url") });
             return Wire.Bool(result, "handled");
         }
+        public async Task<bool> CanHandleWebClaimUrlAsync(string url, string claimQueryParameter = null)
+        {
+            transport.CheckThread();
+            if (detached) throw new NuxieException("runtimeDetached", "The Unity runtime detached");
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            var options = new JObject();
+            if (claimQueryParameter != null) options["claimQueryParameter"] = Wire.Text(claimQueryParameter, "claimQueryParameter");
+            var raw = await transport.Invoke("canHandleWebClaimUrl", new JObject { ["url"] = url, ["options"] = Wire.Encode(options) });
+            return Wire.Bool(Wire.Object(raw), "canHandle");
+        }
+        public async Task<WebClaimRedemptionResult> HandleDeepLinkAsync(string url, string claimQueryParameter = null)
+        {
+            var options = new JObject();
+            if (claimQueryParameter != null) options["claimQueryParameter"] = Wire.Text(claimQueryParameter, "claimQueryParameter");
+            var response = await Invoke("handleDeepLink", new JObject { ["url"] = Wire.Text(url, "url"), ["options"] = Wire.Encode(options) }, true);
+            return response["result"] is JObject obj ? Wire.WebClaimRedemption(obj) : null;
+        }
+        public async Task<WebClaimRedemptionResult> HandleIntentAsync(string claimQueryParameter = null)
+        {
+            var options = new JObject();
+            if (claimQueryParameter != null) options["claimQueryParameter"] = Wire.Text(claimQueryParameter, "claimQueryParameter");
+            var response = await Invoke("handleIntent", new JObject { ["options"] = Wire.Encode(options) }, true);
+            return response["result"] is JObject obj ? Wire.WebClaimRedemption(obj) : null;
+        }
+        public async Task<WebClaimRedemptionResult> RedeemWebClaimAsync(string token)
+        {
+            var response = await Invoke("redeemWebClaim", new JObject { ["token"] = Wire.Text(token, "token") }, true);
+            return Wire.WebClaimRedemption(response);
+        }
+        public async Task<WebBreakoutSession> PrepareWebBreakoutAsync(WebBreakoutRequest request)
+        {
+            var payload = Wire.BreakoutRequestPayload(request);
+            var response = await Invoke("prepareWebBreakout", new JObject { ["request"] = Wire.Encode(payload) }, true);
+            return Wire.BreakoutSession(response);
+        }
+        public async Task OpenWebBreakoutAsync(WebBreakoutSession breakoutSession)
+        {
+            var payload = Wire.BreakoutSessionPayload(breakoutSession);
+            await Invoke("openWebBreakout", new JObject { ["breakoutSession"] = Wire.Encode(payload) }, true);
+        }
+        public async Task<WebBreakoutSession> StartWebBreakoutAsync(WebBreakoutRequest request)
+        {
+            var payload = Wire.BreakoutRequestPayload(request);
+            var response = await Invoke("startWebBreakout", new JObject { ["request"] = Wire.Encode(payload) }, true);
+            return Wire.BreakoutSession(response);
+        }
         public async Task<FeatureAccess> HasFeatureAsync(string featureId, FeatureQuery query = null)
         {
             query = query ?? new FeatureQuery();
@@ -233,6 +282,7 @@ namespace Nuxie.Unity.Internal
                         else if (pendingIdentitySnapshot == null || IsNewerOrEqual(snapshot,pendingIdentitySnapshot)) pendingIdentitySnapshot = snapshot;
                         break;
                     case "appAction": var e = (JObject)p["experience"]; actions.Send(new AppAction(Wire.String(p,"name"),Wire.Map(p["payload"]),new ExperienceRef(Wire.String(e,"experienceId"),(string)e["experienceVersion"]))); break;
+                    case "webClaimRedeemed": webClaims.Send(Wire.WebClaimRedemption(p)); break;
                     case "purchase": case "restore": _ = CompleteCommerce(Wire.String(v,"name"),p); break;
                     case "error": Report(new NuxieException((string)p["code"] ?? "nativeError",(string)p["message"] ?? "Native operation failed")); break;
                 }
@@ -271,6 +321,7 @@ namespace Nuxie.Unity.Internal
             });
         }
         public IDisposable SubscribeAppAction(Action<AppAction> observer) { transport.CheckThread(); return actions.Add(observer); }
+        public IDisposable SubscribeWebClaimRedeemed(Action<WebClaimRedemptionResult> observer) { transport.CheckThread(); return webClaims.Add(observer); }
         public IDisposable SubscribeErrors(Action<NuxieException> observer) { transport.CheckThread(); return errors.Add(observer); }
     }
 }

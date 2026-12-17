@@ -100,5 +100,148 @@ namespace Nuxie.Unity.Internal
             NullableString(v, "reason"),
             Int(v, "balance"),
             Bool(v, "unlimited"));
+        internal static long Long(JObject value, string key)
+        {
+            var token = value[key];
+            if (token == null || token.Type != JTokenType.Integer) throw Invalid("Missing integer: " + key);
+            return (long)token;
+        }
+        internal static JObject Scalars(IReadOnlyDictionary<string, object> value)
+        {
+            var result = new JObject();
+            if (value == null) return result;
+            foreach (var pair in value)
+            {
+                if (pair.Value is string s) result.Add(pair.Key, s);
+                else if (pair.Value is bool b) result.Add(pair.Key, b);
+                else if (pair.Value is byte || pair.Value is sbyte || pair.Value is short || pair.Value is ushort || pair.Value is int || pair.Value is uint || pair.Value is long || pair.Value is ulong || pair.Value is float || pair.Value is double || pair.Value is decimal)
+                {
+                    double n = Convert.ToDouble(pair.Value, CultureInfo.InvariantCulture);
+                    if (double.IsNaN(n) || double.IsInfinity(n)) throw Invalid("ScreenState must contain finite numbers");
+                    result.Add(pair.Key, new JValue(pair.Value));
+                }
+                else throw Invalid("ScreenState values must be string, bool, or finite number");
+            }
+            return result;
+        }
+        private static Dictionary<string, object> ScalarDict(JToken token)
+        {
+            var result = new Dictionary<string, object>();
+            if (token is JObject obj)
+            {
+                foreach (var p in obj.Properties())
+                {
+                    if (p.Value is JValue v && (v.Type == JTokenType.String || v.Type == JTokenType.Boolean || v.Type == JTokenType.Integer || v.Type == JTokenType.Float))
+                        result.Add(p.Name, v.Value);
+                    else throw Invalid("Expected scalar value for " + p.Name);
+                }
+            }
+            return result;
+        }
+        private static Dictionary<string, string> StringDict(JToken token)
+        {
+            var result = new Dictionary<string, string>();
+            if (token is JObject obj)
+            {
+                foreach (var p in obj.Properties())
+                {
+                    if (p.Value.Type != JTokenType.String) throw Invalid("Expected string value for " + p.Name);
+                    result.Add(p.Name, (string)p.Value);
+                }
+            }
+            return result;
+        }
+        private static Dictionary<string, bool> BoolDict(JToken token)
+        {
+            var result = new Dictionary<string, bool>();
+            if (token is JObject obj)
+            {
+                foreach (var p in obj.Properties())
+                {
+                    if (p.Value.Type != JTokenType.Boolean) throw Invalid("Expected boolean value for " + p.Name);
+                    result.Add(p.Name, (bool)p.Value);
+                }
+            }
+            return result;
+        }
+        internal static WebClaimRedemptionResult WebClaimRedemption(JObject v)
+        {
+            var features = new Dictionary<string, WebClaimFeatureAccess>();
+            if (v["features"] is JObject featObj)
+            {
+                foreach (var p in featObj.Properties())
+                {
+                    var f = (JObject)p.Value;
+                    features.Add(p.Name, new WebClaimFeatureAccess(Bool(f, "active"), Bool(f, "unlimited"), NullableInt(f, "balance"), NullableLong(f, "endsAtMs")));
+                }
+            }
+            WebClaimContext context = null;
+            if (v["webContext"] is JObject ctx)
+            {
+                context = new WebClaimContext(
+                    NullableString(ctx, "experienceId"),
+                    NullableString(ctx, "productId"),
+                    NullableString(ctx, "returnScreen"),
+                    ScalarDict(ctx["quizAnswers"]),
+                    StringDict(ctx["attribution"]),
+                    ScalarDict(ctx["values"]));
+            }
+            return new WebClaimRedemptionResult(
+                String(v, "status"),
+                String(v, "outcome"),
+                String(v, "kind"),
+                NullableString(v, "personId"),
+                NullableString(v, "verifiedEmail"),
+                NullableString(v, "stripeCustomerId"),
+                BoolDict(v["entitlements"]),
+                features,
+                context,
+                NullableString(v, "breakoutId"));
+        }
+        internal static WebBreakoutSession BreakoutSession(JObject v) => new WebBreakoutSession(
+            String(v, "breakoutId"),
+            String(v, "entryUrl"),
+            Long(v, "expiresAtMs"));
+        internal static JObject BreakoutRequestPayload(WebBreakoutRequest request)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            var obj = new JObject
+            {
+                ["experienceId"] = Text(request.ExperienceId, "ExperienceId"),
+                ["productId"] = Text(request.ProductId, "ProductId"),
+            };
+            if (request.VariantId != null) obj["variantId"] = Text(request.VariantId, "VariantId");
+            if (request.Locale != null) obj["locale"] = Text(request.Locale, "Locale");
+            if (request.CustomerEmail != null) obj["customerEmail"] = Text(request.CustomerEmail, "CustomerEmail");
+            if (request.ScreenState != null) obj["screenState"] = Scalars(request.ScreenState);
+            return obj;
+        }
+        internal static JObject BreakoutSessionPayload(WebBreakoutSession session)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (session.ExpiresAtMs < 0) throw Invalid("ExpiresAtMs must be non-negative");
+            return new JObject
+            {
+                ["breakoutId"] = Text(session.BreakoutId, "BreakoutId"),
+                ["entryUrl"] = Text(session.EntryUrl, "EntryUrl"),
+                ["expiresAtMs"] = session.ExpiresAtMs,
+            };
+        }
+        internal static NuxieException ParseError(JObject error)
+        {
+            var code = (string)error["code"] ?? "nativeError";
+            var message = (string)error["message"] ?? "Native request failed";
+            if ((bool?)error["isWebFunnelError"] == true)
+            {
+                return new WebFunnelException(
+                    code,
+                    message,
+                    error["statusCode"]?.Type == JTokenType.Integer ? (int?)error["statusCode"] : null,
+                    error["manageUrl"]?.Type == JTokenType.String ? (string)error["manageUrl"] : null,
+                    error["retryAfterMs"]?.Type == JTokenType.Integer ? (long?)error["retryAfterMs"] : null,
+                    (bool?)error["isRetryable"] == true);
+            }
+            return new NuxieException(code, message);
+        }
     }
 }

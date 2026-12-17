@@ -27,7 +27,7 @@ namespace Nuxie.Unity.Internal
                 if (id == null) { Event?.Invoke(message); return; }
                 if (!pending.TryGetValue(id,out var completion)) return;
                 pending.Remove(id);
-                if (envelope["error"] is JObject error) completion.TrySetException(new NuxieException((string)error["code"] ?? "nativeError",(string)error["message"] ?? "Native request failed"));
+                if (envelope["error"] is JObject error) completion.TrySetException(Wire.ParseError(error));
                 else completion.TrySetResult((string)envelope["result"]);
             }
             catch (Exception e) { Event?.Invoke(Wire.Encode(new JObject { ["name"] = "transportError", ["message"] = e.Message })); }
