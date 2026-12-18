@@ -70,6 +70,16 @@ namespace Nuxie.Unity.Internal
                 { var result = new JObject(); foreach (var pair in map) result.Add(pair.Key, ToJson(pair.Value, parents, depth + 1)); return result; }
                 if (value is IDictionary<string, object> dict)
                 { var result = new JObject(); foreach (var pair in dict) result.Add(pair.Key, ToJson(pair.Value, parents, depth + 1)); return result; }
+                if (value is IDictionary nonGenericDict)
+                {
+                    var result = new JObject();
+                    foreach (DictionaryEntry entry in nonGenericDict)
+                    {
+                        if (!(entry.Key is string key)) throw Invalid("Property dictionary keys must be strings");
+                        result.Add(key, ToJson(entry.Value, parents, depth + 1));
+                    }
+                    return result;
+                }
                 if (value is IList list)
                 { var result = new JArray(); foreach (var item in list) result.Add(ToJson(item, parents, depth + 1)); return result; }
                 throw Invalid("Unsupported property type: " + value.GetType().Name);

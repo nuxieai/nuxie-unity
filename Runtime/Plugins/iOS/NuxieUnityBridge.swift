@@ -15,6 +15,8 @@ public final class NuxieUnityBridge: NSObject {
   private var snapshotSubscription: AnyCancellable?
   private var cachedWebSessions: [String: WebSession] = [:]
   private var cachedWebSessionOrder: [String] = []
+  private var openedWebSessions: Set<String> = []
+  private var openedWebSessionOrder: [String] = []
   private static weak var owner: NuxieUnityBridge?
   private static var configurationKey: String?
   private lazy var purchases = NuxiePurchaseDelegateBridge { [weak self] name, payload in
@@ -257,11 +259,12 @@ public final class NuxieUnityBridge: NSObject {
         case "openWebSession":
           let resolved = try self.resolveWebSession(try object(arguments["webSession"]))
           try await sdk.openWebSession(resolved)
+          self.markWebSessionOpened(resolved.sessionId)
           resolve(nil)
         case "openWebSessionRequest":
           let request = try parseWebSessionRequest(try object(arguments["request"]))
           let opened = try await sdk.openWebSession(request)
-          self.cacheWebSession(opened)
+          self.markWebSessionOpened(opened.sessionId)
           resolve(try encode(webSessionDictionary(opened)))
         case "getWebSessionStatus":
           let sessionId = try required(arguments, "sessionId")
@@ -331,9 +334,23 @@ public final class NuxieUnityBridge: NSObject {
     }
   }
 
+  @MainActor private func markWebSessionOpened(_ sessionId: String) {
+    cachedWebSessions.removeValue(forKey: sessionId)
+    cachedWebSessionOrder.removeAll { $0 == sessionId }
+    if openedWebSessions.insert(sessionId).inserted {
+      openedWebSessionOrder.append(sessionId)
+    }
+    while openedWebSessionOrder.count > 64 {
+      let oldest = openedWebSessionOrder.removeFirst()
+      openedWebSessions.remove(oldest)
+    }
+  }
+
   @MainActor private func clearWebSessionCache() {
     cachedWebSessions.removeAll()
     cachedWebSessionOrder.removeAll()
+    openedWebSessions.removeAll()
+    openedWebSessionOrder.removeAll()
   }
 
   @MainActor private func resolveWebSession(_ input: [String: Any]) throws -> WebSession {
@@ -342,6 +359,14 @@ public final class NuxieUnityBridge: NSObject {
     guard let sessionURL = URL(string: rawUrl) else { throw failure("invalidArgument", "Invalid sessionUrl") }
     guard let expiresAtMs = try optionalInt64(input["expiresAtMs"]) else { throw failure("invalidArgument", "Missing expiresAtMs") }
     let stripeSessionId = try optionalString(input["precreatedStripeSessionId"])
+    if openedWebSessions.contains(sessionId) {
+      throw WebFunnelError(
+        code: "web_session_not_openable",
+        message: "Web session has already been opened; prepare a fresh session.",
+        statusCode: 409,
+        isRetryable: false
+      )
+    }
     if let cached = cachedWebSessions[sessionId],
        cached.sessionUrl.absoluteString == sessionURL.absoluteString,
        Int64((cached.expiresAt.timeIntervalSince1970 * 1_000).rounded()) == expiresAtMs,

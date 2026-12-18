@@ -23,6 +23,7 @@ namespace Nuxie.Unity.Editor
             private readonly Dictionary<string, int> balances = new Dictionary<string, int>();
             private readonly Dictionary<string, JObject> spends = new Dictionary<string, JObject>();
             private readonly Dictionary<string, JObject> webSessions = new Dictionary<string, JObject>();
+            private readonly Dictionary<string, string> prestagedByRequest = new Dictionary<string, string>();
             private string pendingWebSessionId;
             public string Platform => "ios";
             public event Action<string> Event;
@@ -148,19 +149,16 @@ namespace Nuxie.Unity.Editor
             {
                 var requestKey = CanonicalRequestKey(request);
                 var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                if (markOpened)
+                if (markOpened && prestagedByRequest.TryGetValue(requestKey, out var prestagedId))
                 {
-                    foreach (var pair in webSessions)
+                    prestagedByRequest.Remove(requestKey);
+                    if (webSessions.TryGetValue(prestagedId, out var candidate) &&
+                        (string)candidate["status"] == "prepared" &&
+                        (long)candidate["expiresAtMs"] > nowMs)
                     {
-                        var candidate = pair.Value;
-                        if ((string)candidate["status"] == "prepared" &&
-                            (long)candidate["expiresAtMs"] > nowMs &&
-                            (string)candidate["requestKey"] == requestKey)
-                        {
-                            candidate["status"] = "opened";
-                            pendingWebSessionId = pair.Key;
-                            return WebSessionSummary(candidate);
-                        }
+                        candidate["status"] = "opened";
+                        pendingWebSessionId = prestagedId;
+                        return WebSessionSummary(candidate);
                     }
                 }
                 var sessionId = "wss_sim_" + Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -185,18 +183,20 @@ namespace Nuxie.Unity.Editor
                 };
                 webSessions[sessionId] = record;
                 if (markOpened) pendingWebSessionId = sessionId;
+                else prestagedByRequest[requestKey] = sessionId;
                 return WebSessionSummary(record);
             }
+            private void ClearWebSessions() { webSessions.Clear(); prestagedByRequest.Clear(); pendingWebSessionId = null; }
             public Task<string> Invoke(string method, JObject args)
             {
                 JObject result = null;
-                if (method == "configure") { webSessions.Clear(); pendingWebSessionId = null; }
+                if (method == "configure") ClearWebSessions();
                 switch (method)
                 {
                     case "configure": var config = Wire.Object((string)args["configuration"]); session = (string)config["session"]; result = new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = session, ["nativeVersion"] = "SIMULATED", ["snapshot"] = Snapshot() }; break;
-                    case "shutdown": session = null; webSessions.Clear(); pendingWebSessionId = null; break;
-                    case "identify": customer = (string)args["customerId"]; generation++; webSessions.Clear(); pendingWebSessionId = null; result = Snapshot(); Emit("features", result); break;
-                    case "reset": customer = null; anonymous = Guid.NewGuid().ToString("N"); generation++; webSessions.Clear(); pendingWebSessionId = null; result = Snapshot(); Emit("features", result); break;
+                    case "shutdown": session = null; ClearWebSessions(); break;
+                    case "identify": customer = (string)args["customerId"]; generation++; ClearWebSessions(); result = Snapshot(); Emit("features", result); break;
+                    case "reset": customer = null; anonymous = Guid.NewGuid().ToString("N"); generation++; ClearWebSessions(); result = Snapshot(); Emit("features", result); break;
                     case "getIdentity": result = new JObject { ["distinctId"] = customer ?? anonymous, ["anonymousId"] = anonymous, ["isIdentified"] = customer != null }; break;
                     case "navigate": result = new JObject { ["handled"] = false }; break;
                     case "canHandleWebClaimUrl":
@@ -281,6 +281,9 @@ namespace Nuxie.Unity.Editor
                             throw new WebFunnelException("web_session_not_openable", "Web session has already been opened or completed; prepare a fresh session.", statusCode: 409);
                         }
                         storedSession["status"] = "opened";
+                        var storedKey = (string)storedSession["requestKey"];
+                        if (storedKey != null && prestagedByRequest.TryGetValue(storedKey, out var mappedId) && mappedId == targetId)
+                            prestagedByRequest.Remove(storedKey);
                         pendingWebSessionId = targetId;
                         break;
                     case "getWebSessionStatus":

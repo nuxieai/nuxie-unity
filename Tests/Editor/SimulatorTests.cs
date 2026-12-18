@@ -32,7 +32,9 @@ namespace Nuxie.Unity.Tests
                 TargetRoute = "checkout",
                 PersistedState = new Dictionary<string, object> { ["step"] = 2 },
             };
+            var firstPrepared = await client.PrepareWebSessionAsync(request);
             var prepared = await client.PrepareWebSessionAsync(request);
+            Assert.AreNotEqual(firstPrepared.SessionId, prepared.SessionId);
             Assert.AreEqual(WebSessionLifecycleStatus.Prepared, (await client.GetWebSessionStatusAsync(prepared.SessionId)).Status);
             var reused = await client.OpenWebSessionAsync(request);
             Assert.AreEqual(prepared, reused);
