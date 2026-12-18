@@ -9,7 +9,59 @@ namespace Nuxie.Unity
     public enum NuxieLogLevel { Warning, Debug, Info, Error, None }
     public enum NuxieStatusKind { Unconfigured, Configuring, Configured, Failed }
     public enum FeatureStateKind { Unknown, Reconciling, Ready }
-    public enum WebCheckoutRouting { ExperienceControlled, PreferWebBreakout }
+    public enum WebReturnMode { Push, Replace, Go }
+    public enum WebSessionLifecycleStatus { Prepared, Opened, Completed, Cancelled, Expired }
+    internal static class ModelCollections
+    {
+        internal static IReadOnlyDictionary<string, string> CopyStringMap(IReadOnlyDictionary<string, string> source)
+        {
+            var copy = new Dictionary<string, string>();
+            if (source != null)
+            {
+                foreach (var pair in source) copy.Add(pair.Key, pair.Value);
+            }
+            return new ReadOnlyDictionary<string, string>(copy);
+        }
+        internal static IReadOnlyDictionary<string, object> CopyObjectMap(IReadOnlyDictionary<string, object> source)
+        {
+            var copy = new Dictionary<string, object>();
+            if (source != null)
+            {
+                var seen = new HashSet<object> { source };
+                foreach (var pair in source) copy.Add(pair.Key, FreezeValue(pair.Value, seen, 1));
+            }
+            return new ReadOnlyDictionary<string, object>(copy);
+        }
+        private static object FreezeValue(object value, HashSet<object> seen, int depth)
+        {
+            if (value == null || value is string || value.GetType().IsValueType) return value;
+            if (depth > 32) throw new ArgumentException("Nested collection exceeds maximum depth");
+            if (!seen.Add(value)) throw new ArgumentException("Nested collection contains a cycle");
+            try
+            {
+                if (value is IReadOnlyDictionary<string, object> roMap)
+                {
+                    var copy = new Dictionary<string, object>();
+                    foreach (var pair in roMap) copy.Add(pair.Key, FreezeValue(pair.Value, seen, depth + 1));
+                    return new ReadOnlyDictionary<string, object>(copy);
+                }
+                if (value is IDictionary<string, object> dict)
+                {
+                    var copy = new Dictionary<string, object>();
+                    foreach (var pair in dict) copy.Add(pair.Key, FreezeValue(pair.Value, seen, depth + 1));
+                    return new ReadOnlyDictionary<string, object>(copy);
+                }
+                if (value is System.Collections.IList list)
+                {
+                    var copy = new List<object>(list.Count);
+                    foreach (var item in list) copy.Add(FreezeValue(item, seen, depth + 1));
+                    return copy.AsReadOnly();
+                }
+                return value;
+            }
+            finally { seen.Remove(value); }
+        }
+    }
     public class NuxieException : Exception
     {
         public string Code { get; }
@@ -32,7 +84,6 @@ namespace Nuxie.Unity
         public NuxieEnvironment Environment { get; set; }
         public NuxieLogLevel LogLevel { get; set; } = NuxieLogLevel.Warning;
         public bool ExperiencesEnabled { get; set; } = true;
-        public WebCheckoutRouting WebCheckoutRouting { get; set; } = WebCheckoutRouting.ExperienceControlled;
         public NuxieBilling Billing { get; set; } = NuxieBilling.Native;
     }
     public sealed class IdentityOptions
@@ -161,44 +212,98 @@ namespace Nuxie.Unity
         public string Status { get; }
         public string Outcome { get; }
         public string Kind { get; }
-        public bool IsBreakoutReturn => Kind == "breakout_return";
+        public bool IsWebSessionReturn => Kind == "web_session_return";
         public string PersonId { get; }
         public string VerifiedEmail { get; }
         public string StripeCustomerId { get; }
         public IReadOnlyDictionary<string, bool> Entitlements { get; }
         public IReadOnlyDictionary<string, WebClaimFeatureAccess> Features { get; }
+        public IReadOnlyDictionary<string, object> CustomerProperties { get; }
         public WebClaimContext WebContext { get; }
-        public string BreakoutId { get; }
+        public string AuthoredExperienceId { get; }
+        public string ReturnRoute { get; }
+        public IReadOnlyDictionary<string, string> ReturnParams { get; }
+        public WebReturnMode? ReturnMode { get; }
+        public IReadOnlyDictionary<string, object> PersistedState { get; }
+        public string SessionId { get; }
+        public bool Cancelled { get; }
         public WebClaimRedemptionResult(string status, string outcome, string kind, string personId = null,
             string verifiedEmail = null, string stripeCustomerId = null, IDictionary<string, bool> entitlements = null,
-            IDictionary<string, WebClaimFeatureAccess> features = null, WebClaimContext webContext = null, string breakoutId = null)
+            IDictionary<string, WebClaimFeatureAccess> features = null, IReadOnlyDictionary<string, object> customerProperties = null,
+            WebClaimContext webContext = null, string authoredExperienceId = null, string returnRoute = null,
+            IReadOnlyDictionary<string, string> returnParams = null, WebReturnMode? returnMode = null,
+            IReadOnlyDictionary<string, object> persistedState = null, string sessionId = null, bool cancelled = false)
         {
             Status = status; Outcome = outcome; Kind = kind; PersonId = personId; VerifiedEmail = verifiedEmail;
             StripeCustomerId = stripeCustomerId;
             Entitlements = new ReadOnlyDictionary<string, bool>(entitlements != null ? new Dictionary<string, bool>(entitlements) : new Dictionary<string, bool>());
             Features = new ReadOnlyDictionary<string, WebClaimFeatureAccess>(features != null ? new Dictionary<string, WebClaimFeatureAccess>(features) : new Dictionary<string, WebClaimFeatureAccess>());
-            WebContext = webContext; BreakoutId = breakoutId;
+            CustomerProperties = ModelCollections.CopyObjectMap(customerProperties);
+            WebContext = webContext;
+            AuthoredExperienceId = authoredExperienceId;
+            ReturnRoute = returnRoute;
+            ReturnParams = returnParams != null ? ModelCollections.CopyStringMap(returnParams) : null;
+            ReturnMode = returnMode;
+            PersistedState = persistedState != null ? ModelCollections.CopyObjectMap(persistedState) : null;
+            SessionId = sessionId;
+            Cancelled = cancelled;
         }
     }
-    public sealed class WebBreakoutRequest
+    public sealed class WebSessionRequest
     {
+        public string AuthoredExperienceId { get; set; }
         public string ExperienceId { get; set; }
+        public string ExperienceVersionId { get; set; }
+        public string TargetRoute { get; set; }
+        public IReadOnlyDictionary<string, string> TargetParams { get; set; }
+        public string TargetQuery { get; set; }
+        public IReadOnlyDictionary<string, object> PersistedState { get; set; }
         public string ProductId { get; set; }
-        public string VariantId { get; set; }
         public string Locale { get; set; }
-        public IReadOnlyDictionary<string, object> ScreenState { get; set; }
         public string CustomerEmail { get; set; }
     }
-    public sealed class WebBreakoutSession : IEquatable<WebBreakoutSession>
+    public sealed class WebSession : IEquatable<WebSession>
     {
-        public string BreakoutId { get; }
-        public string EntryUrl { get; }
+        public string SessionId { get; }
+        public string SessionUrl { get; }
         public long ExpiresAtMs { get; }
-        public WebBreakoutSession(string breakoutId, string entryUrl, long expiresAtMs)
-        { BreakoutId = breakoutId; EntryUrl = entryUrl; ExpiresAtMs = expiresAtMs; }
-        public bool Equals(WebBreakoutSession other) => other != null && BreakoutId == other.BreakoutId && EntryUrl == other.EntryUrl && ExpiresAtMs == other.ExpiresAtMs;
-        public override bool Equals(object other) => Equals(other as WebBreakoutSession);
-        public override int GetHashCode() => (BreakoutId, EntryUrl, ExpiresAtMs).GetHashCode();
+        public string PrecreatedStripeSessionId { get; }
+        public WebSession(string sessionId, string sessionUrl, long expiresAtMs, string precreatedStripeSessionId = null)
+        { SessionId = sessionId; SessionUrl = sessionUrl; ExpiresAtMs = expiresAtMs; PrecreatedStripeSessionId = precreatedStripeSessionId; }
+        public bool Equals(WebSession other) => other != null && SessionId == other.SessionId && SessionUrl == other.SessionUrl && ExpiresAtMs == other.ExpiresAtMs && PrecreatedStripeSessionId == other.PrecreatedStripeSessionId;
+        public override bool Equals(object other) => Equals(other as WebSession);
+        public override int GetHashCode() => (SessionId, SessionUrl, ExpiresAtMs, PrecreatedStripeSessionId).GetHashCode();
+    }
+    public sealed class WebSessionStatus
+    {
+        public string SessionId { get; }
+        public WebSessionLifecycleStatus Status { get; }
+        public string AuthoredExperienceId { get; }
+        public string TargetRoute { get; }
+        public string ReturnRoute { get; }
+        public IReadOnlyDictionary<string, string> ReturnParams { get; }
+        public WebReturnMode? ReturnMode { get; }
+        public IReadOnlyDictionary<string, object> PersistedState { get; }
+        public string ClaimToken { get; }
+        public long? CompletedAtMs { get; }
+        public long ExpiresAtMs { get; }
+        public WebSessionStatus(string sessionId, WebSessionLifecycleStatus status, long expiresAtMs,
+            string authoredExperienceId = null, string targetRoute = null, string returnRoute = null,
+            IReadOnlyDictionary<string, string> returnParams = null, WebReturnMode? returnMode = null,
+            IReadOnlyDictionary<string, object> persistedState = null, string claimToken = null, long? completedAtMs = null)
+        {
+            SessionId = sessionId;
+            Status = status;
+            ExpiresAtMs = expiresAtMs;
+            AuthoredExperienceId = authoredExperienceId;
+            TargetRoute = targetRoute;
+            ReturnRoute = returnRoute;
+            ReturnParams = returnParams != null ? ModelCollections.CopyStringMap(returnParams) : null;
+            ReturnMode = returnMode;
+            PersistedState = persistedState != null ? ModelCollections.CopyObjectMap(persistedState) : null;
+            ClaimToken = claimToken;
+            CompletedAtMs = completedAtMs;
+        }
     }
     public sealed class StoreProduct
     {
