@@ -61,6 +61,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
   private var session: String? = null
   private var snapshotJob: Job? = null
   private val cachedWebSessions = LinkedHashMap<String, WebSession>()
+  private val openedWebSessions = LinkedHashSet<String>()
   private val purchases = NuxiePurchaseDelegateBridge(emitEvent = { name, value -> scope.launch { send(name, value) } })
   private val standalone = UnityNuxStandaloneBridge(
     applicationContext = context,
@@ -84,7 +85,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
   fun invalidate() {
     application?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
     scope.launch {
-      snapshotJob?.cancel(); purchases.cancelPending("runtime_invalidated"); cachedWebSessions.clear()
+      snapshotJob?.cancel(); purchases.cancelPending("runtime_invalidated"); clearWebSessionCache()
       standalone.cancelAll("runtime_invalidated")
       session = null
       if (owner.get() === this@NuxieUnityBridge) { owner.clear(); if (Nuxie.listener === listener) Nuxie.listener = null }
@@ -185,7 +186,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
     if (configurationKey != null && configurationKey != key) throw BridgeFailure("alreadyConfigured", "Shutdown before changing configuration")
     if (Nuxie.isSetup && configurationKey == null) throw BridgeFailure("alreadyConfigured", "Nuxie was configured outside Unity")
     owner = WeakReference(this); session = attached
-    purchases.cancelPending("session_replaced"); snapshotJob?.cancel(); cachedWebSessions.clear()
+    purchases.cancelPending("session_replaced"); snapshotJob?.cancel(); clearWebSessionCache()
     try {
       val activity = resolveCurrentActivity()
         ?: throw BridgeFailure("missingActivity", "The Unity Activity is no longer available")
@@ -217,18 +218,18 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
     }
   }
   private fun shutdown(session: String, promise: Promise) = run(promise, session) {
-    snapshotJob?.cancel(); purchases.cancelPending("shutdown"); cachedWebSessions.clear()
+    snapshotJob?.cancel(); purchases.cancelPending("shutdown"); clearWebSessionCache()
     Nuxie.shutdownAndAwait()
     if (Nuxie.listener === listener) Nuxie.listener = null
     this.session = null; owner.clear(); configurationKey = null; null
   }
   private fun identify(session: String, customerId: String, properties: String, promise: Promise) = run(promise, session) {
-    cachedWebSessions.clear()
+    clearWebSessionCache()
     val options = JSONObject(properties)
     Nuxie.identify(customerId, options.optJSONObject("properties")?.toMap(), options.optJSONObject("propertiesSetOnce")?.toMap()); JSONObject(Nuxie.features.snapshot.value.toWire()).toString()
   }
   private fun reset(session: String, promise: Promise) = run(promise, session) {
-    cachedWebSessions.clear()
+    clearWebSessionCache()
     Nuxie.reset()
     JSONObject(Nuxie.features.snapshot.value.toWire()).toString()
   }
@@ -277,13 +278,15 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
   }
   private fun openWebSession(session: String, webSession: String, promise: Promise) = run(promise, session) {
     val activity = requireLiveActivity()
-    Nuxie.openWebSession(activity, resolveWebSession(JSONObject(webSession)))
+    val resolved = resolveWebSession(JSONObject(webSession))
+    Nuxie.openWebSession(activity, resolved)
+    markWebSessionOpened(resolved.sessionId)
     null
   }
   private fun openWebSessionRequest(session: String, request: String, promise: Promise) = run(promise, session) {
     val activity = requireLiveActivity()
     val opened = Nuxie.openWebSession(activity, parseWebSessionRequest(JSONObject(request)))
-    cacheWebSession(opened)
+    markWebSessionOpened(opened.sessionId)
     toJsonObject(opened.toWire()).toString()
   }
   private fun getWebSessionStatus(session: String, sessionId: String, promise: Promise) = run(promise, session) {
@@ -318,12 +321,33 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
       cachedWebSessions.remove(oldest)
     }
   }
+  private fun markWebSessionOpened(sessionId: String) {
+    cachedWebSessions.remove(sessionId)
+    openedWebSessions.remove(sessionId)
+    openedWebSessions.add(sessionId)
+    while (openedWebSessions.size > 64) {
+      val oldest = openedWebSessions.firstOrNull() ?: break
+      openedWebSessions.remove(oldest)
+    }
+  }
+  private fun clearWebSessionCache() {
+    cachedWebSessions.clear()
+    openedWebSessions.clear()
+  }
   private fun resolveWebSession(input: JSONObject): WebSession {
     val sessionId = input.nullableString("sessionId") ?: throw BridgeFailure("invalidArgument", "Missing sessionId")
     val sessionUrl = input.nullableString("sessionUrl") ?: throw BridgeFailure("invalidArgument", "Missing sessionUrl")
     if (!input.has("expiresAtMs") || input.isNull("expiresAtMs")) throw BridgeFailure("invalidArgument", "Missing expiresAtMs")
     val expiresAtMs = input.getLong("expiresAtMs")
     val precreatedStripeSessionId = input.nullableString("precreatedStripeSessionId")
+    if (openedWebSessions.contains(sessionId)) {
+      throw WebFunnelException(
+        code = "web_session_not_openable",
+        message = "Web session has already been opened; prepare a fresh session.",
+        statusCode = 409,
+        isRetryable = false,
+      )
+    }
     val cached = cachedWebSessions[sessionId]
     if (cached != null &&
       cached.sessionUrl == sessionUrl &&

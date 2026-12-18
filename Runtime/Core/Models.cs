@@ -32,9 +32,12 @@ namespace Nuxie.Unity
             }
             return new ReadOnlyDictionary<string, object>(copy);
         }
+        private static bool IsImmutableJsonScalar(object value) =>
+            value is string || value is bool || value is byte || value is sbyte || value is short || value is ushort ||
+            value is int || value is uint || value is long || value is ulong || value is float || value is double || value is decimal;
         private static object FreezeValue(object value, HashSet<object> seen, int depth)
         {
-            if (value == null || value is string || value.GetType().IsValueType) return value;
+            if (value == null || IsImmutableJsonScalar(value)) return value;
             if (depth > 32) throw new ArgumentException("Nested collection exceeds maximum depth");
             if (!seen.Add(value)) throw new ArgumentException("Nested collection contains a cycle");
             try

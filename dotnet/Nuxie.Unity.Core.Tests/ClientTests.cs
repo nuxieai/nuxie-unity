@@ -373,6 +373,22 @@ namespace Nuxie.Unity.Tests
                 "same_person",
                 "web_claim",
                 customerProperties: new Dictionary<string, object> { ["bad"] = new object() }));
+            Assert.Throws<ArgumentException>(() => new WebSessionStatus(
+                "wss_1",
+                WebSessionLifecycleStatus.Opened,
+                1800000600000L,
+                persistedState: new Dictionary<string, object> { ["segment"] = new ArraySegment<int>(new[] { 1, 2 }) }));
+            var typedStatePayload = Wire.WebSessionRequestPayload(new WebSessionRequest
+            {
+                ProductId = "price_yearly",
+                PersistedState = new Dictionary<string, object>
+                {
+                    ["labels"] = new Dictionary<string, string> { ["plan"] = "annual" },
+                    ["counts"] = new Dictionary<string, int> { ["seats"] = 4 },
+                },
+            });
+            Assert.Equal("annual", (string)typedStatePayload["persistedState"]["labels"]["plan"]);
+            Assert.Equal(4, (int)typedStatePayload["persistedState"]["counts"]["seats"]);
 
             var observed = new List<WebClaimRedemptionResult>();
             var failures = new List<WebFunnelException>();
