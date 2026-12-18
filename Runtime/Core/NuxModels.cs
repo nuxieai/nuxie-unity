@@ -207,6 +207,8 @@ namespace Nuxie.Unity
             if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && uri.Scheme != "http"))
                 throw new NuxieException("invalidURL", "Remote NuxSource URL must use http or https.");
             if (trust == null) throw new ArgumentNullException(nameof(trust));
+            if (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && trust.Kind == NuxTrustPolicyKind.Development && !trust.AllowLoopbackHttp)
+                throw new NuxieException("invalidURL", "Loopback HTTP is disabled by NuxTrustPolicy.Development(allowLoopbackHttp: false).");
             return new NuxSource(NuxSourceKind.Remote, url, trust, cachePolicy);
         }
 
@@ -387,30 +389,79 @@ namespace Nuxie.Unity
             }
         }
 
-        internal static NuxValue FromTaggedJson(JToken token, int depth = 0)
+        internal static NuxValue FromTaggedJson(JToken token, int depth = 0, int maxDepth = MaxDepth)
         {
-            if (depth > MaxDepth) throw new NuxieException("invalidValue", "NuxValue exceeds maximum nesting depth.");
+            if (depth > maxDepth) throw new NuxieException("invalidValue", "NuxValue exceeds maximum nesting depth.");
             if (!(token is JObject obj)) throw new NuxieException("invalidValue", "Expected tagged NuxValue object.");
-            var tag = (string)obj["t"];
+            var tagToken = obj["t"];
+            if (tagToken == null || tagToken.Type != JTokenType.String)
+                throw new NuxieException("invalidValue", "Missing or non-string tagged NuxValue tag.");
+            var tag = (string)tagToken;
+            var valueToken = obj["v"];
             switch (tag)
             {
                 case "null": return Null();
-                case "bool": return Bool((bool)obj["v"]);
-                case "number": return Number((double)obj["v"]);
-                case "string": return String((string)obj["v"]);
-                case "duration_ms": return DurationMilliseconds((long)obj["v"]);
-                case "moment_ms": return MomentMilliseconds((long)obj["v"]);
+                case "bool":
+                    if (valueToken == null || valueToken.Type != JTokenType.Boolean)
+                        throw new NuxieException("invalidValue", "Expected boolean in tagged NuxValue.");
+                    return Bool(valueToken.Value<bool>());
+                case "number":
+                    if (valueToken == null || (valueToken.Type != JTokenType.Integer && valueToken.Type != JTokenType.Float))
+                        throw new NuxieException("invalidValue", "Expected finite number in tagged NuxValue.");
+                    return Number(Convert.ToDouble(((JValue)valueToken).Value, CultureInfo.InvariantCulture));
+                case "string":
+                    if (valueToken == null || valueToken.Type != JTokenType.String)
+                        throw new NuxieException("invalidValue", "Expected string in tagged NuxValue.");
+                    return String((string)valueToken);
+                case "duration_ms":
+                    return DurationMilliseconds(ParseStrictInt64Token(valueToken, "duration_ms"));
+                case "moment_ms":
+                    return MomentMilliseconds(ParseStrictInt64Token(valueToken, "moment_ms"));
                 case "list":
-                    var items = new List<NuxValue>();
-                    foreach (var item in (JArray)obj["v"]) items.Add(FromTaggedJson(item, depth + 1));
+                    if (!(valueToken is JArray arr))
+                        throw new NuxieException("invalidValue", "Expected array in NuxValue.list.");
+                    var items = new List<NuxValue>(arr.Count);
+                    foreach (var item in arr) items.Add(FromTaggedJson(item, depth + 1, maxDepth));
                     return List(items);
                 case "record":
+                    if (!(valueToken is JObject fieldsObj))
+                        throw new NuxieException("invalidValue", "Expected object in NuxValue.record.");
                     var fields = new Dictionary<string, NuxValue>();
-                    foreach (var prop in ((JObject)obj["v"]).Properties()) fields[prop.Name] = FromTaggedJson(prop.Value, depth + 1);
+                    foreach (var prop in fieldsObj.Properties()) fields[prop.Name] = FromTaggedJson(prop.Value, depth + 1, maxDepth);
                     return Record(fields);
                 default:
                     throw new NuxieException("invalidValue", "Unknown tagged NuxValue tag: " + tag);
             }
+        }
+
+        private static long ParseStrictInt64Token(JToken token, string field)
+        {
+            if (token == null)
+                throw new NuxieException("invalidValue", "Expected integer milliseconds for " + field + ".");
+            if (token.Type == JTokenType.Integer)
+                return token.Value<long>();
+            if (token.Type == JTokenType.String)
+            {
+                var raw = (string)token;
+                if (!string.IsNullOrEmpty(raw) && IsStrictInt64String(raw) &&
+                    long.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed))
+                {
+                    return parsed;
+                }
+            }
+            throw new NuxieException("invalidValue", "Expected integer milliseconds for " + field + ".");
+        }
+
+        private static bool IsStrictInt64String(string value)
+        {
+            int start = value[0] == '-' ? 1 : 0;
+            if (start >= value.Length) return false;
+            for (int i = start; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c < '0' || c > '9') return false;
+            }
+            return true;
         }
 
         internal static JObject EncodeMap(IReadOnlyDictionary<string, NuxValue> values)

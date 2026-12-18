@@ -1,1 +1,37 @@
-<linker><assembly fullname="Nuxie.Unity"><type fullname="Nuxie.Unity.Internal.NativeTransport" preserve="all"/><type fullname="Nuxie.Unity.Internal.NativeTransport/AndroidCallback" preserve="all"/><type fullname="Nuxie.Unity.Internal.NativeDispatcher" preserve="all"/></assembly></linker>
+<linker>
+  <assembly fullname="Nuxie.Unity">
+    <!-- Native P/Invoke, AOT MonoPInvokeCallback, JNI AndroidJavaProxy, and main-thread dispatcher -->
+    <type fullname="Nuxie.Unity.Internal.NativeTransport" preserve="all"/>
+    <type fullname="Nuxie.Unity.Internal.SharedNativeChannel" preserve="all"/>
+    <type fullname="Nuxie.Unity.Internal.SharedNativeChannel/AndroidCallback" preserve="all"/>
+    <type fullname="Nuxie.Unity.Internal.NativeDispatcher" preserve="all"/>
+
+    <!-- Bridge wire codecs, enum reflection targets, and standalone serialization types -->
+    <type fullname="Nuxie.Unity.Internal.Wire" preserve="all"/>
+    <type fullname="Nuxie.Unity.Internal.Client" preserve="all"/>
+    <type fullname="Nuxie.Unity.Internal.StandaloneNuxClient" preserve="all"/>
+    <type fullname="Nuxie.Unity.FeatureStateKind" preserve="all"/>
+    <type fullname="Nuxie.Unity.RestoreOutcome" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxieEnvironment" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxieLogLevel" preserve="all"/>
+    <type fullname="Nuxie.Unity.WebReturnMode" preserve="all"/>
+    <type fullname="Nuxie.Unity.WebSessionLifecycleStatus" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxValue" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxSource" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxTrustPolicy" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxPublicKey" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxExternKey" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxCallResult" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxStoreProduct" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxStoreOffer" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxOutcome" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxieDiagnostics" preserve="all"/>
+
+    <!-- Unity serialized MonoBehaviour / ScriptableObject components -->
+    <type fullname="Nuxie.Unity.NuxieSettings" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxieBootstrap" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxieFeatureGate" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxieTrigger" preserve="all"/>
+    <type fullname="Nuxie.Unity.NuxExperienceBehaviour" preserve="all"/>
+  </assembly>
+</linker>

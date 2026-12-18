@@ -1,10 +1,16 @@
 {
+  "schemaVersion": 2,
+  "wrapper": "unity",
+  "version": "0.12.0",
+  "contract": 2,
   "ios": {
     "repository": "https://github.com/nuxieai/nuxie-ios.git",
-    "revision": "d1899937186b4b0d58c6814440e7bcc92d863854"
+    "revision": "d1899937186b4b0d58c6814440e7bcc92d863854",
+    "version": "0.12.0"
   },
   "android": {
     "repository": "https://github.com/nuxieai/nuxie-android.git",
-    "revision": "7365977f6d060f74150edada867d5fd14ce03025"
+    "revision": "7365977f6d060f74150edada867d5fd14ce03025",
+    "version": "0.12.0"
   }
 }

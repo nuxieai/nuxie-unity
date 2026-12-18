@@ -17,6 +17,7 @@ namespace Nuxie.Unity.Internal
     {
         private readonly List<Action<T>> items = new List<Action<T>>();
         private readonly Action<Exception> report;
+        internal int Count => items.Count;
         internal Observers(Action<Exception> report) { this.report = report; }
         internal IDisposable Add(Action<T> action)
         {
@@ -53,8 +54,34 @@ namespace Nuxie.Unity.Internal
         private int activeUrlChecks;
         private FeatureSnapshot pendingIdentitySnapshot;
         private INuxiePurchaseController controller;
+        private NuxieEnvironment? configuredEnvironment;
+        private NuxieLogLevel? configuredLogLevel;
+        private bool? configuredExperiencesEnabled;
         public NuxieStatus Status { get; private set; } = new NuxieStatus(NuxieStatusKind.Unconfigured);
         public FeatureSnapshot Features { get; private set; } = FeatureSnapshot.Empty();
+        public NuxieDiagnostics Diagnose() => new NuxieDiagnostics(
+            platform: transport.Platform,
+            wrapperVersion: Status.WrapperVersion,
+            nativeVersion: Status.NativeVersion,
+            bridgeContractVersion: Wire.BridgeContractVersion,
+            status: Status.State,
+            lastErrorCode: Status.Error?.Code,
+            lastErrorMessage: Status.Error?.Message,
+            isDetached: detached,
+            isShuttingDown: shutdown != null,
+            isChangingIdentity: changingIdentity,
+            hasActiveSession: session != null,
+            externalBillingEnabled: controller != null,
+            environment: configuredEnvironment,
+            logLevel: configuredLogLevel,
+            experiencesEnabled: configuredExperiencesEnabled,
+            featureState: Features.State,
+            identityGeneration: Features.IdentityGeneration,
+            featureRevision: Features.Revision,
+            cachedFeatureCount: Features.All.Count,
+            pendingCommerceRequestCount: purchases.Count,
+            observerCount: statuses.Count + features.Count + actions.Count + webClaims.Count + webClaimFailures.Count + errors.Count,
+            capturedAtUtc: DateTimeOffset.UtcNow);
         internal Client(ITransport transport)
         {
             this.transport = transport;
@@ -87,6 +114,9 @@ namespace Nuxie.Unity.Internal
                 return setup ?? Task.CompletedTask;
             }
             configurationKey = key; controller = billing.Controller;
+            configuredEnvironment = options.Environment;
+            configuredLogLevel = options.LogLevel;
+            configuredExperiencesEnabled = options.ExperiencesEnabled;
             sessionEnded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             session = Guid.NewGuid().ToString("N"); input["session"] = session;
             var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -99,22 +129,25 @@ namespace Nuxie.Unity.Internal
         }
         private async Task ConfigureCore(JObject input, TaskCompletionSource<bool> completion)
         {
+            NuxieException failure = null;
             try
             {
                 var result = Wire.Object(await transport.Invoke("configure", new JObject { ["configuration"] = Wire.Encode(input) }));
                 if ((int?)result["contract"] != Wire.BridgeContractVersion || (string)result["session"] != session) throw new NuxieException("incompatibleBridge", "Native bridge does not match the package");
                 AcceptSnapshot(Wire.Snapshot((JObject)result["snapshot"]));
-                SetStatus(new NuxieStatus(NuxieStatusKind.Configured, Wire.String(result,"nativeVersion")));
-                completion.TrySetResult(true);
+                SetStatus(new NuxieStatus(NuxieStatusKind.Configured, Wire.String(result, "nativeVersion")));
             }
             catch (Exception e)
             {
                 sessionEnded?.TrySetResult(true);
                 transport.Event -= OnEvent; transport.Dispose(); session = null; controller = null; configurationKey = null;
-                var error = e as NuxieException ?? new NuxieException("nativeError", e.Message, e);
-                SetStatus(new NuxieStatus(NuxieStatusKind.Failed, error: error)); completion.TrySetException(error);
+                configuredEnvironment = null; configuredLogLevel = null; configuredExperiencesEnabled = null;
+                failure = e as NuxieException ?? new NuxieException("nativeError", e.Message, e);
+                SetStatus(new NuxieStatus(NuxieStatusKind.Failed, error: failure));
             }
-            finally { setup = null; }
+            setup = null;
+            if (failure == null) completion.TrySetResult(true);
+            else completion.TrySetException(failure);
         }
         private async Task<JObject> Invoke(string method, JObject args = null, bool identitySensitive = false)
         {
@@ -284,13 +317,16 @@ namespace Nuxie.Unity.Internal
         private async Task ShutdownAfterSetup() { try { await setup; } catch { } await ShutdownAsync(); }
         private async Task ShutdownCore(TaskCompletionSource<bool> completion)
         {
-            try { await transport.Invoke("shutdown",new JObject { ["session"] = session }); completion.TrySetResult(true); }
-            catch (Exception e) { completion.TrySetException(e); }
+            Exception failure = null;
+            try { await transport.Invoke("shutdown", new JObject { ["session"] = session }); }
+            catch (Exception e) { failure = e; }
             finally
-            { transport.Event -= OnEvent; transport.Dispose(); session = null; setup = null; shutdown = null; controller = null; configurationKey = null; purchases.Clear(); InvalidateIdentity(); SetStatus(new NuxieStatus(NuxieStatusKind.Unconfigured)); }
+            { transport.Event -= OnEvent; transport.Dispose(); session = null; setup = null; shutdown = null; controller = null; configurationKey = null; configuredEnvironment = null; configuredLogLevel = null; configuredExperiencesEnabled = null; purchases.Clear(); InvalidateIdentity(); SetStatus(new NuxieStatus(NuxieStatusKind.Unconfigured)); }
+            if (failure == null) completion.TrySetResult(true);
+            else completion.TrySetException(failure);
         }
         internal void Detach()
-        { detached = true; sessionEnded?.TrySetResult(true); transport.Event -= OnEvent; transport.Dispose(); session = null; purchases.Clear(); controller = null; InvalidateIdentity(); SetStatus(new NuxieStatus(NuxieStatusKind.Unconfigured)); }
+        { detached = true; sessionEnded?.TrySetResult(true); transport.Event -= OnEvent; transport.Dispose(); session = null; purchases.Clear(); controller = null; configuredEnvironment = null; configuredLogLevel = null; configuredExperiencesEnabled = null; InvalidateIdentity(); SetStatus(new NuxieStatus(NuxieStatusKind.Unconfigured)); }
         private static bool IsNewerOrEqual(FeatureSnapshot value,FeatureSnapshot previous) =>
             value.IdentityGeneration > previous.IdentityGeneration ||
             (value.IdentityGeneration == previous.IdentityGeneration && value.Revision >= previous.Revision);

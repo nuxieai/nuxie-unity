@@ -7,6 +7,7 @@ namespace Nuxie.Unity
     {
         NuxieStatus Status { get; }
         FeatureSnapshot Features { get; }
+        NuxieDiagnostics Diagnose();
         Task ConfigureAsync(NuxieOptions options);
         Task ShutdownAsync();
         Task<Identity> GetIdentityAsync();
