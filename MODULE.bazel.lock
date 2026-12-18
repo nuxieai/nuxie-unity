@@ -273,7 +273,7 @@
     "//scripts/bazel:native_artifacts.bzl%native_artifacts": {
       "general": {
         "bzlTransitiveDigest": "j0JYZ4LQMo77FLQD8Tut7fCizDfHQq9wawxSddafOsg=",
-        "usagesDigest": "6jjEPKa9IYj8hhWvi9uhnswrTRZiGm4HXM+OG7IHuHg=",
+        "usagesDigest": "1LcUtRu18Ei/D2iS/5rl+PBQRoEG29U/EQfmR/64ILQ=",
         "recordedInputs": [
           "REPO_MAPPING:,bridge_maven rules_jvm_external++maven+bridge_maven"
         ],
@@ -299,6 +299,7 @@
                 "@@rules_jvm_external++maven+bridge_maven//:org_jetbrains_kotlin_kotlin_stdlib": "org.jetbrains.kotlin:kotlin-stdlib:2.0.21",
                 "@@rules_jvm_external++maven+bridge_maven//:androidx_sqlite_sqlite_framework": "androidx.sqlite:sqlite-framework:2.6.2",
                 "@@rules_jvm_external++maven+bridge_maven//:androidx_browser_browser": "androidx.browser:browser:1.8.0",
+                "@@rules_jvm_external++maven+bridge_maven//:androidx_fragment_fragment": "androidx.fragment:fragment:1.3.6",
                 "@@rules_jvm_external++maven+bridge_maven//:org_jetbrains_kotlinx_kotlinx_serialization_json": "org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.2"
               }
             }
@@ -309,7 +310,7 @@
     "//scripts/bazel:nuget.bzl%unity_nuget": {
       "general": {
         "bzlTransitiveDigest": "oEyl65qrwuuimnVNz8Iu9ekrTnMr+6pCAgEqq7f8z0c=",
-        "usagesDigest": "MnQWirnn99wWRE5e8YNd5hfmMpoM9wEB3hyk/wX/27o=",
+        "usagesDigest": "6GshJd0E8oPp2P7ETQvUUPoMh5fTue0CsYhS6hr2yF4=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_dotnet rules_dotnet+",
           "REPO_MAPPING:bazel_lib+,bazel_skylib bazel_skylib+",
@@ -599,7 +600,7 @@
     "@@rules_dotnet+//dotnet:extensions.bzl%dotnet": {
       "general": {
         "bzlTransitiveDigest": "uEHkcHo+qz0mZXMqN4Q7wBRkPontx/Bonzh6vyzfwyM=",
-        "usagesDigest": "dzsLnknoOehNgZ5UCCY7yRe9cJYJ+rShB4IOX273uC4=",
+        "usagesDigest": "35DlYj40TjOboVI8cad0aVNsvvr1dqE9PBo/cMgqk4w=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "dotnet_x86_64-apple-darwin": {
@@ -704,7 +705,7 @@
     "@@rules_kotlin+//src/main/starlark/core/repositories:bzlmod_setup.bzl%rules_kotlin_extensions": {
       "general": {
         "bzlTransitiveDigest": "1eDDuTFD39r/W+K8QY/4BN9y/SvxQjD9Z0bTSo8NWTM=",
-        "usagesDigest": "OqvVGyG0ab4rAAho671IjVMayEMe8vbMgH5Edu7LHlk=",
+        "usagesDigest": "KiLoZ86cAsKpFxB6NatkGy4hYP0p2U3aaxPBZ55kyOk=",
         "recordedInputs": [
           "REPO_MAPPING:rules_kotlin+,bazel_tools bazel_tools"
         ],

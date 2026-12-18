@@ -48,7 +48,7 @@ revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).stri
     'sourceDirty': False,
     'artifacts': [{'path': 'product.aar', 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}],
 }))
-(out / 'invocation.json').write_text(json.dumps({'args': args, 'label': LABEL, 'runtime_local': os.environ.get('NUX_RUNTIME_USE_LOCAL'), 'machine_local': os.environ.get('NUX_MACHINE_USE_LOCAL')}))
+(out / 'invocation.json').write_text(json.dumps({'args': args, 'label': LABEL, 'runtime_local': os.environ.get('NUX_RUNTIME_USE_LOCAL'), 'machine_local': os.environ.get('NUX_MACHINE_USE_LOCAL'), 'pool_nested': os.environ.get('_NUXIE_POOL_NESTED')}))
 ''')
         (self.upstream / 'SDK.txt').write_text('original SDK source\n')
         self.git('add', '.', cwd=self.upstream)
@@ -61,7 +61,7 @@ revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).stri
         return subprocess.check_output(['git', *arguments], cwd=cwd, text=True, stderr=subprocess.DEVNULL)
 
     def test_clean_source_and_maven_products_belong_to_downstream(self):
-        with patch.dict(os.environ, {'NUX_RUNTIME_USE_LOCAL': '1', 'NUX_MACHINE_USE_LOCAL': '1'}):
+        with patch.dict(os.environ, {'NUX_RUNTIME_USE_LOCAL': '1', 'NUX_MACHINE_USE_LOCAL': '1', '_NUXIE_POOL_NESTED': '0'}):
             prepare(self.root, ['android'])
         source = self.root / '.native/android'
         self.assertEqual(self.git('rev-parse', 'HEAD', cwd=source).strip(), self.revision)
@@ -71,6 +71,7 @@ revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).stri
         self.assertIn(str(output), invocation['args'])
         self.assertEqual(invocation['runtime_local'], '0')
         self.assertEqual(invocation['machine_local'], '0')
+        self.assertEqual(invocation['pool_nested'], '1')
         self.assertFalse((self.upstream / '.native').exists())
 
     def test_modified_native_source_is_preserved(self):
@@ -160,7 +161,7 @@ revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).stri
         self.assertFalse((self.root / '.native/android').exists())
 
     def test_policy_v2_runs_without_host_qualification_and_keeps_receipt_checks(self):
-        with patch.dict(os.environ, {'NUXIE_CI_RUNNER_POLICY_VERSION': '2', 'NUXIE_CI_RUNNER_PROFILE': 'linux-native'}):
+        with patch.dict(os.environ, {'NUXIE_CI_RUNNER_POLICY_VERSION': '2', 'NUXIE_CI_RUNNER_PROFILE': 'linux-native', '_NUXIE_POOL_NESTED': '0'}):
             selected = prepare(self.root, ['android'])
         manifest = self.root / '.native/artifacts/android/sdk-artifacts.json'
         self.assertEqual(selected, {'android': manifest})
@@ -168,6 +169,7 @@ revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).stri
         self.assertEqual(invocation['label'], 'sibling-import-ok')
         self.assertEqual(invocation['runtime_local'], '0')
         self.assertEqual(invocation['machine_local'], '0')
+        self.assertEqual(invocation['pool_nested'], '1')
         self.assertFalse((self.root / '.native/android/scripts/bazel/__pycache__').exists())
 
     def test_corrupted_producer_receipt_is_rejected(self):
