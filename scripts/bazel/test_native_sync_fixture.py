@@ -183,7 +183,7 @@ class NativeSyncFixtureTests(unittest.TestCase):
                     {'id': '2', 'event': self.fixture.manifest['countedEvent'], 'distinct_id': 'wrapper-sync-' + row['name'],
                      'at': '2026-12-16T01:00:00.000Z', 'properties': copy.deepcopy(probe)},
                 ],
-                'observation': {'nativeVersion': '0.11.0', 'finalFeatureState': 'ready'},
+                'observation': {'nativeVersion': '0.12.0', 'finalFeatureState': 'ready'},
             }
             cases.append(case)
         self.fixture.ledger['cases'] = cases

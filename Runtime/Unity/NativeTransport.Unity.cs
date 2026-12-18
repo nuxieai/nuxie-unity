@@ -44,6 +44,7 @@ namespace Nuxie.Unity.Internal
             SharedNativeChannel.Detach(Receive, NotifyFrameTick);
         }
     }
+    [Preserve]
     internal static class SharedNativeChannel
     {
         private static readonly List<Action<string>> Receivers = new List<Action<string>>();
@@ -115,6 +116,7 @@ namespace Nuxie.Unity.Internal
 #if UNITY_IOS && !UNITY_EDITOR
         private delegate void NativeCallback(IntPtr bytes);
         private static readonly NativeCallback IosCallbackRoot = IosCallback;
+        [Preserve]
         [AOT.MonoPInvokeCallback(typeof(NativeCallback))]
         private static void IosCallback(IntPtr bytes) => NativeDispatcher.IosReceiver?.Invoke(Marshal.PtrToStringUTF8(bytes));
         [DllImport("__Internal")] private static extern void nuxie_unity_attach(NativeCallback callback);

@@ -23,14 +23,36 @@ The example targets **Unity 6000.6.7f1**, iOS 15+ and Android API 25+ with IL2CP
 
 ## Install
 
-For this source checkout:
+### Release tarball (recommended for iOS + Android)
+
+Download [`com.nuxie.unity-0.12.0.tgz`](https://github.com/nuxieai/nuxie-unity/releases/download/v0.12.0/com.nuxie.unity-0.12.0.tgz) and install via **Window → Package Manager → Add package from tarball**. The release archive includes the prepared Android Maven artifacts so consumers do not compile Kotlin or clone the native Android repository.
+
+### OpenUPM
+
+```sh
+openupm add com.nuxie.unity@0.12.0
+```
+
+Or add the OpenUPM scoped registry (`https://package.openupm.com`, scope `com.nuxie`) to `Packages/manifest.json` and depend on `"com.nuxie.unity": "0.12.0"`.
+
+### UPM Git URL
+
+In **Window → Package Manager → Add package from git URL**, enter:
+
+```text
+https://github.com/nuxieai/nuxie-unity.git#v0.12.0
+```
+
+Git-URL installs work directly for iOS exports and Editor simulation. For Android builds, install the prepared release tarball or OpenUPM package, or stage the Android artifacts from a source checkout below.
+
+### From a source checkout
 
 ```sh
 python3 scripts/prepare-native.py
 python3 scripts/pack.py
 ```
 
-The pack command also stages `.native/package`, which the example references. Do not install the repository root as a local package: it contains the example project itself. Open `ExampleProject` in Unity Hub, or use **Window → Package Manager → Install package from tarball** and select [`com.nuxie.unity-0.11.0.tgz`](https://github.com/nuxieai/nuxie-unity/releases/download/v0.11.0/com.nuxie.unity-0.11.0.tgz).
+The pack command also stages `.native/package`, which `ExampleProject` references. Do not install the repository root as a local package: it contains the example project itself.
 
 Nuxie is one UPM package, `com.nuxie.unity`. It declares its managed dependencies and carries prepared Android artifacts. The iOS export hook adds the pinned native Swift package. You do not manually edit AppDelegate or replace your Android Activity.
 

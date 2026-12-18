@@ -1,5 +1,6 @@
 package ai.nuxie.unity
 
+import ai.nuxie.nux.bridge.NuxBridgeFailure
 import ai.nuxie.sdk.*
 import ai.nuxie.sdk.billing.PurchaseHandlingMode
 import ai.nuxie.sdk.billing.RestoreResult
@@ -165,7 +166,7 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
       } catch (error: Exception) {
         val code = when (error) {
           is BridgeFailure -> error.code
-          is UnityNuxBridgeFailure -> error.code
+          is NuxBridgeFailure -> error.code
           is ai.nuxie.nux.NuxError -> UnityNuxStandaloneBridge.errorCodeAndMessage(error).first
           else -> "nativeError"
         }

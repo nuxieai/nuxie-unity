@@ -26,7 +26,7 @@ namespace Nuxie.Unity.Tests
             Calls.Add(method);
             if (method == "configure") { Configuration = Wire.Object((string)args["configuration"]); Session = (string)Configuration["session"]; }
             if (Handler != null) return Handler(method,args);
-            return Task.FromResult(method == "configure" ? Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = Session, ["nativeVersion"] = "0.11.0", ["snapshot"] = Snapshot() }) : method == "identify" || method == "reset" ? Wire.Encode(Snapshot("1","1","ready")) : null);
+            return Task.FromResult(method == "configure" ? Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = Session, ["nativeVersion"] = "0.12.0", ["snapshot"] = Snapshot() }) : method == "identify" || method == "reset" ? Wire.Encode(Snapshot("1","1","ready")) : null);
         }
     }
     public sealed class ClientTests
@@ -38,8 +38,8 @@ namespace Nuxie.Unity.Tests
             var c = new Client(t); var options = Options(); var first = c.ConfigureAsync(options);
             Assert.Same(first,c.ConfigureAsync(Options())); options.IosApiKey = "changed";
             await Assert.ThrowsAsync<NuxieException>(() => c.ConfigureAsync(options));
-            completion.SetResult(Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion,["session"] = t.Session,["nativeVersion"] = "0.11.0",["snapshot"] = FakeTransport.Snapshot() }));
-            await first; Assert.Equal(NuxieStatusKind.Configured,c.Status.State); Assert.Equal("0.11.0",c.Status.WrapperVersion); Assert.Single(t.Calls);
+            completion.SetResult(Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion,["session"] = t.Session,["nativeVersion"] = "0.12.0",["snapshot"] = FakeTransport.Snapshot() }));
+            await first; Assert.Equal(NuxieStatusKind.Configured,c.Status.State); Assert.Equal("0.12.0",c.Status.WrapperVersion); Assert.Single(t.Calls);
         }
         [Fact] public async Task SetupObserverCanReenterAndFailureCanRetry()
         {
@@ -415,6 +415,91 @@ namespace Nuxie.Unity.Tests
             Assert.Single(failures);
             pendingIdentify.SetResult(Wire.Encode(FakeTransport.Snapshot("3", "3", "ready")));
             await identifyTask;
+        }
+        [Fact] public async Task DiagnoseCapturesLifecycleStateWithoutLeakingSecrets()
+        {
+            var t = new FakeTransport(); var c = new Client(t);
+            var before = c.Diagnose();
+            Assert.Equal("ios", before.Platform);
+            Assert.Equal("0.12.0", before.WrapperVersion);
+            Assert.Null(before.NativeVersion);
+            Assert.Equal(Wire.BridgeContractVersion, before.BridgeContractVersion);
+            Assert.Equal(NuxieStatusKind.Unconfigured, before.Status);
+            Assert.False(before.HasActiveSession);
+            Assert.False(before.IsDetached);
+            Assert.False(before.ExternalBillingEnabled);
+            Assert.Null(before.Environment);
+            Assert.Equal(0, before.ObserverCount);
+
+            var options = new NuxieOptions
+            {
+                IosApiKey = "pk_live_super_secret_ios_key",
+                AndroidApiKey = "pk_live_super_secret_android_key",
+                Environment = NuxieEnvironment.Development,
+                LogLevel = NuxieLogLevel.Debug,
+                ExperiencesEnabled = false,
+                Billing = NuxieBilling.External(new PurchaseController()),
+            };
+            using var statusSub = c.SubscribeStatus(_ => { });
+            using var featureSub = c.SubscribeFeatures(_ => { });
+            using var actionSub = c.SubscribeAppAction(_ => { });
+            using var claimFailSub = c.SubscribeWebClaimFailed(_ => { });
+            await c.ConfigureAsync(options);
+            t.Emit("features", new JObject
+            {
+                ["identityGeneration"] = "4",
+                ["revision"] = "19",
+                ["state"] = "ready",
+                ["all"] = new JObject
+                {
+                    ["pro"] = new JObject { ["featureId"] = "pro", ["allowed"] = true, ["isMetered"] = false, ["unlimited"] = false, ["balance"] = JValue.CreateNull(), ["endsAtMs"] = JValue.CreateNull(), ["staleAtMs"] = JValue.CreateNull() },
+                },
+            });
+
+            var active = c.Diagnose();
+            Assert.Equal(NuxieStatusKind.Configured, active.Status);
+            Assert.Equal("0.12.0", active.NativeVersion);
+            Assert.True(active.HasActiveSession);
+            Assert.True(active.ExternalBillingEnabled);
+            Assert.Equal(NuxieEnvironment.Development, active.Environment);
+            Assert.Equal(NuxieLogLevel.Debug, active.LogLevel);
+            Assert.False(active.ExperiencesEnabled);
+            Assert.Equal(FeatureStateKind.Ready, active.FeatureState);
+            Assert.Equal(4UL, active.IdentityGeneration);
+            Assert.Equal(19UL, active.FeatureRevision);
+            Assert.Equal(1, active.CachedFeatureCount);
+            Assert.Equal(4, active.ObserverCount);
+
+            var json = active.ToJson();
+            Assert.DoesNotContain("pk_live_super_secret", json, StringComparison.Ordinal);
+            var parsed = Wire.Object(json);
+            Assert.Equal("0.12.0", (string)parsed["wrapperVersion"]);
+            Assert.Equal("0.12.0", (string)parsed["nativeVersion"]);
+            Assert.Equal("Configured", (string)parsed["status"]);
+            Assert.Equal("4", (string)parsed["identityGeneration"]);
+            Assert.Equal("19", (string)parsed["featureRevision"]);
+            Assert.Equal(1, (int)parsed["cachedFeatureCount"]);
+            Assert.Equal(4, (int)parsed["observerCount"]);
+
+            c.Detach();
+            var detached = c.Diagnose();
+            Assert.True(detached.IsDetached);
+            Assert.False(detached.HasActiveSession);
+            Assert.Equal(NuxieStatusKind.Unconfigured, detached.Status);
+            Assert.Null(detached.Environment);
+        }
+        [Fact] public async Task DiagnoseCapturesFailureCodeAndMessageOnConfigureError()
+        {
+            var t = new FakeTransport(); var c = new Client(t);
+            t.Handler = (m, a) => Task.FromException<string>(new NuxieException("offline", "Network unreachable"));
+            await Assert.ThrowsAsync<NuxieException>(() => c.ConfigureAsync(Options()));
+
+            var failed = c.Diagnose();
+            Assert.Equal(NuxieStatusKind.Failed, failed.Status);
+            Assert.Equal("offline", failed.LastErrorCode);
+            Assert.Equal("Network unreachable", failed.LastErrorMessage);
+            Assert.False(failed.HasActiveSession);
+            Assert.Null(failed.Environment);
         }
     }
 }
