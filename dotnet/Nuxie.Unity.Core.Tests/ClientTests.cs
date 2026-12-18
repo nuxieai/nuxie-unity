@@ -197,7 +197,7 @@ namespace Nuxie.Unity.Tests
             var t = new FakeTransport(); var c = new Client(t); await c.ConfigureAsync(Options()); var props = new Dictionary<string,object>(); props["cycle"] = props;
             await Assert.ThrowsAsync<NuxieException>(() => c.TriggerAsync("event",props)); Assert.Single(t.Calls);
         }
-        [Fact] public async Task WebFunnelAndBreakoutApisRoundTripAndParseWebFunnelException()
+        [Fact] public async Task WebSurfaceSessionAndClaimApisRoundTripAndParseWebFunnelException()
         {
             var t = new FakeTransport(); var c = new Client(t);
             t.Handler = (m, a) => m == "canHandleWebClaimUrl" ? Task.FromResult("{\"canHandle\":true}") : Task.FromResult<string>(null);
@@ -206,42 +206,125 @@ namespace Nuxie.Unity.Tests
             Assert.False(await c.CanHandleWebClaimUrlAsync("   "));
 
             t.Handler = null;
-            var opts = Options(); opts.WebCheckoutRouting = WebCheckoutRouting.PreferWebBreakout;
-            await c.ConfigureAsync(opts);
-            Assert.Equal("prefer_web_breakout", (string)t.Configuration["webCheckoutRouting"]);
+            await c.ConfigureAsync(Options());
+            Assert.True((bool)t.Configuration["experiencesEnabled"]);
 
+            JObject lastPrepareRequest = null;
+            JObject lastOpenSession = null;
             t.Handler = (m, a) =>
             {
-                if (m == "handleDeepLink") return Task.FromResult("{\"result\":{\"status\":\"redeemed\",\"outcome\":\"folded_web_person\",\"kind\":\"web_claim\",\"personId\":\"p1\",\"verifiedEmail\":\"alice@example.com\",\"stripeCustomerId\":\"cus_1\",\"entitlements\":{\"pro\":true},\"features\":{\"pro\":{\"active\":true,\"unlimited\":true,\"balance\":null,\"endsAtMs\":1800000000000}},\"webContext\":{\"experienceId\":\"exp1\",\"productId\":\"prod1\",\"returnScreen\":\"welcome\",\"quizAnswers\":{\"goal\":\"focus\",\"streak\":7},\"attribution\":{\"utm_source\":\"meta\"},\"values\":{\"plan\":\"yearly\"}},\"breakoutId\":null}}");
+                if (m == "handleDeepLink") return Task.FromResult("{\"result\":{\"status\":\"redeemed\",\"outcome\":\"folded_web_person\",\"kind\":\"web_claim\",\"personId\":\"p1\",\"verifiedEmail\":\"alice@example.com\",\"stripeCustomerId\":\"cus_1\",\"entitlements\":{\"pro\":true},\"features\":{\"pro\":{\"active\":true,\"unlimited\":true,\"balance\":null,\"endsAtMs\":1800000000000}},\"customerProperties\":{\"plan\":\"yearly\",\"tags\":[\"vip\"]},\"webContext\":{\"experienceId\":\"exp1\",\"productId\":\"prod1\",\"returnScreen\":\"welcome\",\"quizAnswers\":{\"goal\":\"focus\",\"streak\":7},\"attribution\":{\"utm_source\":\"meta\"},\"values\":{\"plan\":\"yearly\"}},\"authoredExperienceId\":null,\"returnRoute\":null,\"returnParams\":null,\"returnMode\":null,\"persistedState\":null,\"sessionId\":null,\"cancelled\":false}}");
                 if (m == "handleIntent") return Task.FromResult("{\"result\":null}");
-                if (m == "redeemWebClaim") return Task.FromResult("{\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"breakout_return\",\"personId\":\"p1\",\"verifiedEmail\":null,\"stripeCustomerId\":null,\"entitlements\":{\"pro\":true},\"features\":{},\"webContext\":null,\"breakoutId\":\"brk_1\"}");
-                if (m == "prepareWebBreakout" || m == "startWebBreakout") return Task.FromResult("{\"breakoutId\":\"brk_1\",\"entryUrl\":\"https://demo.nuxie.app/b/brk_1\",\"expiresAtMs\":1800000600000}");
+                if (m == "redeemWebClaimUrl" || m == "redeemWebClaimToken") return Task.FromResult("{\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"web_session_return\",\"personId\":\"p1\",\"verifiedEmail\":null,\"stripeCustomerId\":null,\"entitlements\":{\"pro\":true},\"features\":{},\"customerProperties\":{\"tier\":\"pro\"},\"webContext\":null,\"authoredExperienceId\":\"auth_exp_1\",\"returnRoute\":\"complete\",\"returnParams\":{\"step\":\"done\"},\"returnMode\":\"replace\",\"persistedState\":{\"selectedPlan\":\"annual\",\"count\":2,\"nested\":{\"ok\":true},\"items\":[1,null,\"x\"]},\"sessionId\":\"wss_1\",\"cancelled\":false}");
+                if (m == "prepareWebSession" || m == "openWebSessionRequest")
+                {
+                    lastPrepareRequest = Wire.Object((string)a["request"]);
+                    return Task.FromResult("{\"sessionId\":\"wss_1\",\"sessionUrl\":\"https://demo.nuxie.app/s/wss_1\",\"expiresAtMs\":1800000600000,\"precreatedStripeSessionId\":\"cs_test_123\"}");
+                }
+                if (m == "openWebSession")
+                {
+                    lastOpenSession = Wire.Object((string)a["webSession"]);
+                    return Task.FromResult<string>(null);
+                }
+                if (m == "getWebSessionStatus") return Task.FromResult("{\"sessionId\":\"wss_1\",\"status\":\"completed\",\"authoredExperienceId\":\"auth_exp_1\",\"targetRoute\":\"checkout\",\"returnRoute\":\"done\",\"returnParams\":{\"id\":\"42\"},\"returnMode\":\"push\",\"persistedState\":{\"paid\":true,\"steps\":[\"cart\",\"pay\"]},\"claimToken\":\"claim_tok_1\",\"completedAtMs\":1800000100000,\"expiresAtMs\":1800000600000}");
+                if (m == "reconcilePendingWebSession") return Task.FromResult<string>(null);
                 return Task.FromResult<string>(null);
             };
 
             var redeemed = await c.HandleDeepLinkAsync("https://demo.nuxie.app/r/tok_1");
             Assert.NotNull(redeemed);
-            Assert.False(redeemed.IsBreakoutReturn);
+            Assert.False(redeemed.IsWebSessionReturn);
             Assert.Equal("focus", redeemed.WebContext.QuizAnswers["goal"]);
+            Assert.Equal("yearly", redeemed.CustomerProperties["plan"]);
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, object>)redeemed.CustomerProperties).Add("bad", 1));
             Assert.Null(await c.HandleIntentAsync("claim"));
 
             WebClaimRedemptionResult observed = null;
+            WebFunnelException observedFailure = null;
             using var sub = c.SubscribeWebClaimRedeemed(r => observed = r);
-            var brkClaim = await c.RedeemWebClaimAsync("tok_brk");
-            Assert.True(brkClaim.IsBreakoutReturn);
-            t.Emit("webClaimRedeemed", JObject.Parse("{\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"breakout_return\",\"entitlements\":{\"pro\":true},\"features\":{},\"breakoutId\":\"brk_1\"}"));
-            Assert.Equal("brk_1", observed?.BreakoutId);
+            using var failSub = c.SubscribeWebClaimFailed(e => observedFailure = e);
 
-            var prepared = await c.PrepareWebBreakoutAsync(new WebBreakoutRequest
+            var urlClaim = await c.RedeemWebClaimUrlAsync("https://demo.nuxie.app/r/tok_wss_1", "claim");
+            Assert.True(urlClaim.IsWebSessionReturn);
+            Assert.Equal("wss_1", urlClaim.SessionId);
+            Assert.Equal("auth_exp_1", urlClaim.AuthoredExperienceId);
+            Assert.Equal("complete", urlClaim.ReturnRoute);
+            Assert.Equal("done", urlClaim.ReturnParams["step"]);
+            Assert.Equal(WebReturnMode.Replace, urlClaim.ReturnMode);
+            Assert.Equal("annual", urlClaim.PersistedState["selectedPlan"]);
+            Assert.False(urlClaim.Cancelled);
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, object>)urlClaim.PersistedState).Add("bad", 1));
+
+            var tokenClaim = await c.RedeemWebClaimTokenAsync("tok_wss");
+            Assert.True(tokenClaim.IsWebSessionReturn);
+            Assert.Equal("wss_1", tokenClaim.SessionId);
+
+            t.Emit("webClaimRedeemed", JObject.Parse("{\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"web_session_return\",\"entitlements\":{\"pro\":true},\"features\":{},\"authoredExperienceId\":\"auth_exp_1\",\"returnRoute\":\"home\",\"returnMode\":\"go\",\"sessionId\":\"wss_1\",\"cancelled\":true}"));
+            Assert.Equal("wss_1", observed?.SessionId);
+            Assert.Equal(WebReturnMode.Go, observed?.ReturnMode);
+            Assert.True(observed?.Cancelled ?? false);
+
+            t.Emit("webClaimFailed", JObject.Parse("{\"code\":\"claim_expired\",\"message\":\"Expired\",\"statusCode\":410,\"manageUrl\":\"https://demo.nuxie.app/manage\",\"retryAfterMs\":1500,\"isRetryable\":false}"));
+            Assert.NotNull(observedFailure);
+            Assert.Equal("claim_expired", observedFailure.Code);
+            Assert.Equal(410, observedFailure.StatusCode);
+            Assert.Equal("https://demo.nuxie.app/manage", observedFailure.ManageUrl);
+            Assert.Equal(1500L, observedFailure.RetryAfterMs);
+            Assert.False(observedFailure.IsRetryable);
+
+            var prepared = await c.PrepareWebSessionAsync(new WebSessionRequest
             {
-                ExperienceId = "exp_paywall",
+                AuthoredExperienceId = "auth_exp_1",
+                ExperienceVersionId = "ver_1",
+                TargetRoute = "checkout",
+                TargetParams = new Dictionary<string, string> { ["tier"] = "annual" },
+                TargetQuery = "coupon=SAVE20",
+                PersistedState = new Dictionary<string, object>
+                {
+                    ["plan"] = "yearly",
+                    ["annual"] = true,
+                    ["nested"] = new Dictionary<string, object> { ["seats"] = 3 },
+                    ["list"] = new List<object> { "a", null, 2 },
+                },
                 ProductId = "price_yearly",
-                ScreenState = new Dictionary<string, object> { ["plan"] = "yearly", ["annual"] = true },
+                Locale = "en-US",
+                CustomerEmail = "alice@example.com",
             });
-            Assert.Equal("brk_1", prepared.BreakoutId);
-            await c.OpenWebBreakoutAsync(prepared);
-            var started = await c.StartWebBreakoutAsync(new WebBreakoutRequest { ExperienceId = "exp_paywall", ProductId = "price_yearly" });
-            Assert.Equal("brk_1", started.BreakoutId);
+            Assert.Equal("wss_1", prepared.SessionId);
+            Assert.Equal("https://demo.nuxie.app/s/wss_1", prepared.SessionUrl);
+            Assert.Equal(1800000600000L, prepared.ExpiresAtMs);
+            Assert.Equal("cs_test_123", prepared.PrecreatedStripeSessionId);
+            Assert.Equal("auth_exp_1", (string)lastPrepareRequest["authoredExperienceId"]);
+            Assert.Equal("checkout", (string)lastPrepareRequest["targetRoute"]);
+            Assert.Equal("annual", (string)lastPrepareRequest["targetParams"]["tier"]);
+            Assert.Equal("coupon=SAVE20", (string)lastPrepareRequest["targetQuery"]);
+            Assert.Equal(3, (int)lastPrepareRequest["persistedState"]["nested"]["seats"]);
+
+            await c.OpenWebSessionAsync(prepared);
+            Assert.Equal("wss_1", (string)lastOpenSession["sessionId"]);
+            Assert.Equal("cs_test_123", (string)lastOpenSession["precreatedStripeSessionId"]);
+
+            var opened = await c.OpenWebSessionAsync(new WebSessionRequest { ProductId = "price_yearly" });
+            Assert.Equal(prepared, opened);
+
+            var status = await c.GetWebSessionStatusAsync("wss_1");
+            Assert.Equal("wss_1", status.SessionId);
+            Assert.Equal(WebSessionLifecycleStatus.Completed, status.Status);
+            Assert.Equal("auth_exp_1", status.AuthoredExperienceId);
+            Assert.Equal("checkout", status.TargetRoute);
+            Assert.Equal("done", status.ReturnRoute);
+            Assert.Equal("42", status.ReturnParams["id"]);
+            Assert.Equal(WebReturnMode.Push, status.ReturnMode);
+            Assert.Equal(true, status.PersistedState["paid"]);
+            Assert.Equal("claim_tok_1", status.ClaimToken);
+            Assert.Equal(1800000100000L, status.CompletedAtMs);
+            Assert.Equal(1800000600000L, status.ExpiresAtMs);
+
+            await c.ReconcilePendingWebSessionAsync();
+            Assert.Contains("reconcilePendingWebSession", t.Calls);
+
+            await Assert.ThrowsAsync<NuxieException>(() => c.PrepareWebSessionAsync(new WebSessionRequest()));
+            await Assert.ThrowsAsync<NuxieException>(() => c.PrepareWebSessionAsync(new WebSessionRequest { TargetRoute = "checkout" }));
 
             var parsedErr = Wire.ParseError(JObject.Parse("{\"code\":\"claim_expired\",\"message\":\"Expired\",\"isWebFunnelError\":true,\"statusCode\":410,\"manageUrl\":\"https://demo.nuxie.app/manage\",\"retryAfterMs\":2500,\"isRetryable\":false}"));
             var webErr = Assert.IsType<WebFunnelException>(parsedErr);
@@ -264,31 +347,40 @@ namespace Nuxie.Unity.Tests
             t.Emit("features", FakeTransport.Snapshot("1", "2", "ready"));
             t.Handler = (m, a) =>
             {
-                if (m == "handleDeepLink") return Task.FromResult("{\"result\":{\"status\":\"redeemed\",\"outcome\":\"folded_web_person\",\"kind\":\"web_claim\",\"personId\":\"p1\",\"verifiedEmail\":null,\"stripeCustomerId\":null,\"entitlements\":{\"pro\":true},\"features\":{},\"webContext\":{\"experienceId\":\"exp1\",\"productId\":\"prod1\",\"returnScreen\":null,\"quizAnswers\":{\"startedAt\":\"2026-12-17T12:00:00Z\"},\"attribution\":{\"clicked_at\":\"2026-12-17T11:55:00Z\"},\"values\":{\"renewed\":\"2027-01-01T00:00:00Z\"}},\"breakoutId\":null}}");
+                if (m == "handleDeepLink") return Task.FromResult("{\"result\":{\"status\":\"redeemed\",\"outcome\":\"folded_web_person\",\"kind\":\"web_claim\",\"personId\":\"p1\",\"verifiedEmail\":null,\"stripeCustomerId\":null,\"entitlements\":{\"pro\":true},\"features\":{},\"customerProperties\":{},\"webContext\":{\"experienceId\":\"exp1\",\"productId\":\"prod1\",\"returnScreen\":null,\"quizAnswers\":{\"startedAt\":\"2026-12-17T12:00:00Z\"},\"attribution\":{\"clicked_at\":\"2026-12-17T11:55:00Z\"},\"values\":{\"renewed\":\"2027-01-01T00:00:00Z\"}},\"authoredExperienceId\":null,\"returnRoute\":null,\"returnParams\":null,\"returnMode\":null,\"persistedState\":{\"savedAt\":\"2026-12-18T00:00:00Z\"},\"sessionId\":null,\"cancelled\":false}}");
                 return Task.FromResult(Wire.Encode(FakeTransport.Snapshot("2", "3", "ready")));
             };
             var redeemed = await c.HandleDeepLinkAsync("https://demo.nuxie.app/r/abcdefghijklmnop");
             Assert.Equal("2026-12-17T12:00:00Z", Assert.IsType<string>(redeemed.WebContext.QuizAnswers["startedAt"]));
             Assert.Equal("2026-12-17T11:55:00Z", redeemed.WebContext.Attribution["clicked_at"]);
             Assert.Equal("2027-01-01T00:00:00Z", Assert.IsType<string>(redeemed.WebContext.Values["renewed"]));
+            Assert.Equal("2026-12-18T00:00:00Z", Assert.IsType<string>(redeemed.PersistedState["savedAt"]));
 
-            Assert.Throws<NuxieException>(() => Wire.Scalars(new Dictionary<string, object> { ["huge"] = ulong.MaxValue }));
+            Assert.Throws<NuxieException>(() => Wire.Properties(new Dictionary<string, object> { ["huge"] = ulong.MaxValue }));
 
             var observed = new List<WebClaimRedemptionResult>();
+            var failures = new List<WebFunnelException>();
             using var sub = c.SubscribeWebClaimRedeemed(r => observed.Add(r));
+            using var failSub = c.SubscribeWebClaimFailed(e => failures.Add(e));
             // Stale identity generation (< 2) is dropped
             t.Emit("webClaimRedeemed", JObject.Parse("{\"identityGeneration\":\"1\",\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"web_claim\",\"entitlements\":{},\"features\":{}}"));
+            t.Emit("webClaimFailed", JObject.Parse("{\"identityGeneration\":\"1\",\"code\":\"claim_expired\",\"message\":\"Expired\"}"));
             Assert.Empty(observed);
+            Assert.Empty(failures);
             // Current identity generation (2) is delivered
             t.Emit("webClaimRedeemed", JObject.Parse("{\"identityGeneration\":\"2\",\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"web_claim\",\"entitlements\":{},\"features\":{}}"));
+            t.Emit("webClaimFailed", JObject.Parse("{\"identityGeneration\":\"2\",\"code\":\"claim_expired\",\"message\":\"Expired\",\"statusCode\":410,\"isRetryable\":false}"));
             Assert.Single(observed);
+            Assert.Single(failures);
 
             // Suppressed during in-flight identity transition
             var pendingIdentify = new TaskCompletionSource<string>();
             t.Handler = (m, a) => m == "identify" ? pendingIdentify.Task : Task.FromResult<string>(null);
             var identifyTask = c.IdentifyAsync("user_2");
             t.Emit("webClaimRedeemed", JObject.Parse("{\"identityGeneration\":\"2\",\"status\":\"redeemed\",\"outcome\":\"same_person\",\"kind\":\"web_claim\",\"entitlements\":{},\"features\":{}}"));
+            t.Emit("webClaimFailed", JObject.Parse("{\"identityGeneration\":\"2\",\"code\":\"claim_expired\",\"message\":\"Expired\"}"));
             Assert.Single(observed);
+            Assert.Single(failures);
             pendingIdentify.SetResult(Wire.Encode(FakeTransport.Snapshot("3", "3", "ready")));
             await identifyTask;
         }

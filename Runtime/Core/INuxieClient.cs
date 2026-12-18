@@ -18,10 +18,13 @@ namespace Nuxie.Unity
         Task<bool> CanHandleWebClaimUrlAsync(string url, string claimQueryParameter = null);
         Task<WebClaimRedemptionResult> HandleDeepLinkAsync(string url, string claimQueryParameter = null);
         Task<WebClaimRedemptionResult> HandleIntentAsync(string claimQueryParameter = null);
-        Task<WebClaimRedemptionResult> RedeemWebClaimAsync(string token);
-        Task<WebBreakoutSession> PrepareWebBreakoutAsync(WebBreakoutRequest request);
-        Task OpenWebBreakoutAsync(WebBreakoutSession session);
-        Task<WebBreakoutSession> StartWebBreakoutAsync(WebBreakoutRequest request);
+        Task<WebClaimRedemptionResult> RedeemWebClaimUrlAsync(string url, string claimQueryParameter = null);
+        Task<WebClaimRedemptionResult> RedeemWebClaimTokenAsync(string token);
+        Task<WebSession> PrepareWebSessionAsync(WebSessionRequest request);
+        Task<WebSession> OpenWebSessionAsync(WebSessionRequest request);
+        Task OpenWebSessionAsync(WebSession session);
+        Task<WebSessionStatus> GetWebSessionStatusAsync(string sessionId);
+        Task ReconcilePendingWebSessionAsync();
         Task<FeatureAccess> HasFeatureAsync(string featureId, FeatureQuery query = null);
         Task<SpendResult> SpendFeatureAsync(string featureId, FeatureSpend spend = null);
         Task<IReadOnlyDictionary<string, FeatureAccess>> RefreshFeaturesAsync();
@@ -31,6 +34,7 @@ namespace Nuxie.Unity
         IDisposable ObserveFeature(string featureId, Action<FeatureState> observer);
         IDisposable SubscribeAppAction(Action<AppAction> observer);
         IDisposable SubscribeWebClaimRedeemed(Action<WebClaimRedemptionResult> observer);
+        IDisposable SubscribeWebClaimFailed(Action<WebFunnelException> observer);
         IDisposable SubscribeErrors(Action<NuxieException> observer);
     }
 }

@@ -22,6 +22,8 @@ namespace Nuxie.Unity.Editor
             private ulong revision;
             private readonly Dictionary<string, int> balances = new Dictionary<string, int>();
             private readonly Dictionary<string, JObject> spends = new Dictionary<string, JObject>();
+            private readonly Dictionary<string, JObject> webSessions = new Dictionary<string, JObject>();
+            private string pendingWebSessionId;
             public string Platform => "ios";
             public event Action<string> Event;
             public void CheckThread() { }
@@ -96,28 +98,66 @@ namespace Nuxie.Unity.Editor
                 }
                 return null;
             }
-            private JObject SimulatedClaimRedemption() => new JObject
+            private JObject SimulatedClaimRedemption(string kind = "web_claim", string sessionId = null, string authoredExperienceId = null, JToken persistedState = null, bool cancelled = false) => new JObject
             {
                 ["status"] = "redeemed",
                 ["outcome"] = "same_person",
-                ["kind"] = "web_claim",
+                ["kind"] = kind,
                 ["personId"] = customer ?? anonymous,
                 ["verifiedEmail"] = JValue.CreateNull(),
                 ["stripeCustomerId"] = JValue.CreateNull(),
                 ["entitlements"] = new JObject(),
                 ["features"] = new JObject(),
+                ["customerProperties"] = new JObject(),
                 ["webContext"] = JValue.CreateNull(),
-                ["breakoutId"] = JValue.CreateNull(),
+                ["authoredExperienceId"] = (JToken)authoredExperienceId ?? JValue.CreateNull(),
+                ["returnRoute"] = JValue.CreateNull(),
+                ["returnParams"] = JValue.CreateNull(),
+                ["returnMode"] = JValue.CreateNull(),
+                ["persistedState"] = persistedState != null ? persistedState.DeepClone() : JValue.CreateNull(),
+                ["sessionId"] = (JToken)sessionId ?? JValue.CreateNull(),
+                ["cancelled"] = cancelled,
             };
+            private JObject CreateSimulatedWebSession(JObject request, bool markOpened)
+            {
+                var sessionId = "wss_sim_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                var sessionUrl = "https://simulator.nuxie.app/s/" + sessionId;
+                var expiresAtMs = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeMilliseconds();
+                webSessions[sessionId] = new JObject
+                {
+                    ["sessionId"] = sessionId,
+                    ["sessionUrl"] = sessionUrl,
+                    ["status"] = markOpened ? "opened" : "prepared",
+                    ["authoredExperienceId"] = request["authoredExperienceId"]?.DeepClone() ?? JValue.CreateNull(),
+                    ["targetRoute"] = request["targetRoute"]?.DeepClone() ?? JValue.CreateNull(),
+                    ["returnRoute"] = JValue.CreateNull(),
+                    ["returnParams"] = JValue.CreateNull(),
+                    ["returnMode"] = JValue.CreateNull(),
+                    ["persistedState"] = request["persistedState"] != null ? request["persistedState"].DeepClone() : JValue.CreateNull(),
+                    ["claimToken"] = JValue.CreateNull(),
+                    ["completedAtMs"] = JValue.CreateNull(),
+                    ["expiresAtMs"] = expiresAtMs,
+                    ["precreatedStripeSessionId"] = JValue.CreateNull(),
+                };
+                if (markOpened) pendingWebSessionId = sessionId;
+                return new JObject
+                {
+                    ["sessionId"] = sessionId,
+                    ["sessionUrl"] = sessionUrl,
+                    ["expiresAtMs"] = expiresAtMs,
+                    ["precreatedStripeSessionId"] = JValue.CreateNull(),
+                };
+            }
             public Task<string> Invoke(string method, JObject args)
             {
                 JObject result = null;
+                if (method == "configure") { webSessions.Clear(); pendingWebSessionId = null; }
                 switch (method)
                 {
                     case "configure": var config = Wire.Object((string)args["configuration"]); session = (string)config["session"]; result = new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = session, ["nativeVersion"] = "SIMULATED", ["snapshot"] = Snapshot() }; break;
-                    case "shutdown": session = null; break;
-                    case "identify": customer = (string)args["customerId"]; generation++; result = Snapshot(); Emit("features", result); break;
-                    case "reset": customer = null; anonymous = Guid.NewGuid().ToString("N"); generation++; result = Snapshot(); Emit("features", result); break;
+                    case "shutdown": session = null; webSessions.Clear(); pendingWebSessionId = null; break;
+                    case "identify": customer = (string)args["customerId"]; generation++; webSessions.Clear(); pendingWebSessionId = null; result = Snapshot(); Emit("features", result); break;
+                    case "reset": customer = null; anonymous = Guid.NewGuid().ToString("N"); generation++; webSessions.Clear(); pendingWebSessionId = null; result = Snapshot(); Emit("features", result); break;
                     case "getIdentity": result = new JObject { ["distinctId"] = customer ?? anonymous, ["anonymousId"] = anonymous, ["isIdentified"] = customer != null }; break;
                     case "navigate": result = new JObject { ["handled"] = false }; break;
                     case "canHandleWebClaimUrl":
@@ -144,23 +184,77 @@ namespace Nuxie.Unity.Editor
                     case "handleIntent":
                         result = new JObject { ["result"] = JValue.CreateNull() };
                         break;
-                    case "redeemWebClaim":
+                    case "redeemWebClaimUrl":
+                        var redeemUrlOptions = args["options"] != null ? Wire.Object((string)args["options"]) : new JObject();
+                        var redeemUrlToken = ExtractWebClaimToken((string)args["url"], (string)redeemUrlOptions["claimQueryParameter"]);
+                        if (redeemUrlToken == null)
+                            throw new WebFunnelException("invalid_url", "URL does not carry a valid web claim token.");
+                        result = SimulatedClaimRedemption();
+                        var urlClaimEvt = (JObject)result.DeepClone();
+                        urlClaimEvt["identityGeneration"] = generation.ToString();
+                        Emit("webClaimRedeemed", urlClaimEvt);
+                        break;
+                    case "redeemWebClaimToken":
                         result = SimulatedClaimRedemption();
                         var claimEvt = (JObject)result.DeepClone();
                         claimEvt["identityGeneration"] = generation.ToString();
                         Emit("webClaimRedeemed", claimEvt);
                         break;
-                    case "prepareWebBreakout":
-                    case "startWebBreakout":
-                        var breakoutId = "brk_sim_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                    case "prepareWebSession":
+                        result = CreateSimulatedWebSession(Wire.Object((string)args["request"]), markOpened: false);
+                        break;
+                    case "openWebSessionRequest":
+                        result = CreateSimulatedWebSession(Wire.Object((string)args["request"]), markOpened: true);
+                        break;
+                    case "openWebSession":
+                        var targetSession = Wire.Object((string)args["webSession"]);
+                        var targetId = (string)targetSession["sessionId"];
+                        if (targetId == null || !webSessions.TryGetValue(targetId, out var storedSession) ||
+                            (string)storedSession["sessionUrl"] != (string)targetSession["sessionUrl"] ||
+                            (long)storedSession["expiresAtMs"] != (long)targetSession["expiresAtMs"] ||
+                            (string)storedSession["precreatedStripeSessionId"] != (string)targetSession["precreatedStripeSessionId"])
+                        {
+                            throw new WebFunnelException("web_session_identity_mismatch", "Web session is no longer active or belongs to a different account; prepare a fresh session.");
+                        }
+                        storedSession["status"] = "opened";
+                        pendingWebSessionId = targetId;
+                        break;
+                    case "getWebSessionStatus":
+                        var statusId = (string)args["sessionId"];
+                        if (statusId == null || !webSessions.TryGetValue(statusId, out var statusRecord))
+                            throw new WebFunnelException("web_session_not_found", "Simulated web session not found.", statusCode: 404);
                         result = new JObject
                         {
-                            ["breakoutId"] = breakoutId,
-                            ["entryUrl"] = "https://simulator.nuxie.app/b/" + breakoutId,
-                            ["expiresAtMs"] = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeMilliseconds(),
+                            ["sessionId"] = statusRecord["sessionId"].DeepClone(),
+                            ["status"] = statusRecord["status"].DeepClone(),
+                            ["authoredExperienceId"] = statusRecord["authoredExperienceId"].DeepClone(),
+                            ["targetRoute"] = statusRecord["targetRoute"].DeepClone(),
+                            ["returnRoute"] = statusRecord["returnRoute"].DeepClone(),
+                            ["returnParams"] = statusRecord["returnParams"].DeepClone(),
+                            ["returnMode"] = statusRecord["returnMode"].DeepClone(),
+                            ["persistedState"] = statusRecord["persistedState"].DeepClone(),
+                            ["claimToken"] = statusRecord["claimToken"].DeepClone(),
+                            ["completedAtMs"] = statusRecord["completedAtMs"].DeepClone(),
+                            ["expiresAtMs"] = statusRecord["expiresAtMs"].DeepClone(),
                         };
                         break;
-                    case "openWebBreakout": break;
+                    case "reconcilePendingWebSession":
+                        if (pendingWebSessionId != null && webSessions.TryGetValue(pendingWebSessionId, out var pendingRecord))
+                        {
+                            pendingRecord["status"] = "completed";
+                            pendingRecord["completedAtMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            var reconciledId = pendingWebSessionId;
+                            pendingWebSessionId = null;
+                            var reconciled = SimulatedClaimRedemption(
+                                kind: "web_session_return",
+                                sessionId: reconciledId,
+                                authoredExperienceId: pendingRecord["authoredExperienceId"]?.Type == JTokenType.String ? (string)pendingRecord["authoredExperienceId"] : null,
+                                persistedState: pendingRecord["persistedState"]);
+                            var reconciledEvt = (JObject)reconciled.DeepClone();
+                            reconciledEvt["identityGeneration"] = generation.ToString();
+                            Emit("webClaimRedeemed", reconciledEvt);
+                        }
+                        break;
                     case "hasFeature":
                         var q = Wire.Object((string)args["options"]);
                         var queriedFeature = (string)args["featureId"];

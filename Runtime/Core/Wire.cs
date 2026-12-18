@@ -58,6 +58,7 @@ namespace Nuxie.Unity.Internal
             if (value is string || value is bool) return new JValue(value);
             if (value is byte || value is sbyte || value is short || value is ushort || value is int || value is uint || value is long || value is ulong || value is float || value is double || value is decimal)
             {
+                if (value is ulong unsigned && unsigned > (ulong)long.MaxValue) throw Invalid("Properties integer exceeds signed 64-bit range");
                 double n = Convert.ToDouble(value, CultureInfo.InvariantCulture);
                 if (double.IsNaN(n) || double.IsInfinity(n)) throw Invalid("Properties must contain finite numbers");
                 return new JValue(value);
@@ -67,6 +68,8 @@ namespace Nuxie.Unity.Internal
             {
                 if (value is IReadOnlyDictionary<string, object> map)
                 { var result = new JObject(); foreach (var pair in map) result.Add(pair.Key, ToJson(pair.Value, parents, depth + 1)); return result; }
+                if (value is IDictionary<string, object> dict)
+                { var result = new JObject(); foreach (var pair in dict) result.Add(pair.Key, ToJson(pair.Value, parents, depth + 1)); return result; }
                 if (value is IList list)
                 { var result = new JArray(); foreach (var item in list) result.Add(ToJson(item, parents, depth + 1)); return result; }
                 throw Invalid("Unsupported property type: " + value.GetType().Name);
@@ -119,24 +122,30 @@ namespace Nuxie.Unity.Internal
             if (token == null || token.Type != JTokenType.Integer) throw Invalid("Missing integer: " + key);
             return (long)token;
         }
-        internal static JObject Scalars(IReadOnlyDictionary<string, object> value)
+        internal static WebReturnMode? NullableWebReturnMode(JObject value, string key)
         {
-            var result = new JObject();
-            if (value == null) return result;
-            foreach (var pair in value)
+            var raw = NullableString(value, key);
+            if (raw == null) return null;
+            switch (raw)
             {
-                if (pair.Value is string s) result.Add(pair.Key, s);
-                else if (pair.Value is bool b) result.Add(pair.Key, b);
-                else if (pair.Value is byte || pair.Value is sbyte || pair.Value is short || pair.Value is ushort || pair.Value is int || pair.Value is uint || pair.Value is long || pair.Value is ulong || pair.Value is float || pair.Value is double || pair.Value is decimal)
-                {
-                    if (pair.Value is ulong unsigned && unsigned > (ulong)long.MaxValue) throw Invalid("ScreenState integer exceeds signed 64-bit range");
-                    double n = Convert.ToDouble(pair.Value, CultureInfo.InvariantCulture);
-                    if (double.IsNaN(n) || double.IsInfinity(n)) throw Invalid("ScreenState must contain finite numbers");
-                    result.Add(pair.Key, new JValue(pair.Value));
-                }
-                else throw Invalid("ScreenState values must be string, bool, or finite number");
+                case "push": return WebReturnMode.Push;
+                case "replace": return WebReturnMode.Replace;
+                case "go": return WebReturnMode.Go;
+                default: throw Invalid("Unknown " + key);
             }
-            return result;
+        }
+        internal static WebSessionLifecycleStatus WebSessionStatusValue(JObject value, string key)
+        {
+            var raw = String(value, key);
+            switch (raw)
+            {
+                case "prepared": return WebSessionLifecycleStatus.Prepared;
+                case "opened": return WebSessionLifecycleStatus.Opened;
+                case "completed": return WebSessionLifecycleStatus.Completed;
+                case "cancelled": return WebSessionLifecycleStatus.Cancelled;
+                case "expired": return WebSessionLifecycleStatus.Expired;
+                default: throw Invalid("Unknown " + key);
+            }
         }
         private static Dictionary<string, object> ScalarDict(JToken token)
         {
@@ -164,6 +173,27 @@ namespace Nuxie.Unity.Internal
                 }
             }
             return result;
+        }
+        private static Dictionary<string, string> NullableStringDict(JObject value, string key)
+        {
+            var token = value[key];
+            if (token == null || token.Type == JTokenType.Null) return null;
+            if (!(token is JObject)) throw Invalid("Expected object for " + key);
+            return StringDict(token);
+        }
+        private static IReadOnlyDictionary<string, object> NullableObjectMap(JObject value, string key)
+        {
+            var token = value[key];
+            if (token == null || token.Type == JTokenType.Null) return null;
+            if (!(token is JObject)) throw Invalid("Expected object for " + key);
+            return Map(token);
+        }
+        private static IReadOnlyDictionary<string, object> ObjectMapOrEmpty(JObject value, string key)
+        {
+            var token = value[key];
+            if (token == null || token.Type == JTokenType.Null) return new ReadOnlyDictionary<string, object>(new Dictionary<string, object>());
+            if (!(token is JObject)) throw Invalid("Expected object for " + key);
+            return Map(token);
         }
         private static Dictionary<string, bool> BoolDict(JToken token)
         {
@@ -200,6 +230,7 @@ namespace Nuxie.Unity.Internal
                     StringDict(ctx["attribution"]),
                     ScalarDict(ctx["values"]));
             }
+            bool cancelled = v["cancelled"] != null && v["cancelled"].Type != JTokenType.Null && Bool(v, "cancelled");
             return new WebClaimRedemptionResult(
                 String(v, "status"),
                 String(v, "outcome"),
@@ -209,52 +240,98 @@ namespace Nuxie.Unity.Internal
                 NullableString(v, "stripeCustomerId"),
                 BoolDict(v["entitlements"]),
                 features,
+                ObjectMapOrEmpty(v, "customerProperties"),
                 context,
-                NullableString(v, "breakoutId"));
+                NullableString(v, "authoredExperienceId"),
+                NullableString(v, "returnRoute"),
+                NullableStringDict(v, "returnParams"),
+                NullableWebReturnMode(v, "returnMode"),
+                NullableObjectMap(v, "persistedState"),
+                NullableString(v, "sessionId"),
+                cancelled);
         }
-        internal static WebBreakoutSession BreakoutSession(JObject v) => new WebBreakoutSession(
-            String(v, "breakoutId"),
-            String(v, "entryUrl"),
-            Long(v, "expiresAtMs"));
-        internal static JObject BreakoutRequestPayload(WebBreakoutRequest request)
+        internal static WebSession WebSessionModel(JObject v) => new WebSession(
+            String(v, "sessionId"),
+            String(v, "sessionUrl"),
+            Long(v, "expiresAtMs"),
+            NullableString(v, "precreatedStripeSessionId"));
+        internal static WebSessionStatus WebSessionStatusModel(JObject v) => new WebSessionStatus(
+            String(v, "sessionId"),
+            WebSessionStatusValue(v, "status"),
+            Long(v, "expiresAtMs"),
+            NullableString(v, "authoredExperienceId"),
+            NullableString(v, "targetRoute"),
+            NullableString(v, "returnRoute"),
+            NullableStringDict(v, "returnParams"),
+            NullableWebReturnMode(v, "returnMode"),
+            NullableObjectMap(v, "persistedState"),
+            NullableString(v, "claimToken"),
+            NullableLong(v, "completedAtMs"));
+        internal static JObject WebSessionRequestPayload(WebSessionRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            var obj = new JObject
+            var authoredExperienceId = request.AuthoredExperienceId != null ? Text(request.AuthoredExperienceId, "AuthoredExperienceId") : null;
+            var experienceId = request.ExperienceId != null ? Text(request.ExperienceId, "ExperienceId") : null;
+            var targetRoute = request.TargetRoute != null ? Text(request.TargetRoute, "TargetRoute") : null;
+            var productId = request.ProductId != null ? Text(request.ProductId, "ProductId") : null;
+            if (targetRoute == null && productId == null)
+                throw Invalid("Either TargetRoute or ProductId must be provided");
+            if (targetRoute != null && authoredExperienceId == null && experienceId == null)
+                throw Invalid("AuthoredExperienceId or ExperienceId must be provided when TargetRoute is specified");
+            var obj = new JObject();
+            if (authoredExperienceId != null) obj["authoredExperienceId"] = authoredExperienceId;
+            if (experienceId != null) obj["experienceId"] = experienceId;
+            if (request.ExperienceVersionId != null) obj["experienceVersionId"] = Text(request.ExperienceVersionId, "ExperienceVersionId");
+            if (targetRoute != null) obj["targetRoute"] = targetRoute;
+            if (request.TargetParams != null)
             {
-                ["experienceId"] = Text(request.ExperienceId, "ExperienceId"),
-                ["productId"] = Text(request.ProductId, "ProductId"),
-            };
-            if (request.VariantId != null) obj["variantId"] = Text(request.VariantId, "VariantId");
+                var paramsObj = new JObject();
+                foreach (var pair in request.TargetParams)
+                {
+                    if (string.IsNullOrEmpty(pair.Key)) throw Invalid("TargetParams keys must not be empty");
+                    if (pair.Value == null) throw Invalid("TargetParams values must not be null");
+                    paramsObj.Add(pair.Key, pair.Value);
+                }
+                obj["targetParams"] = paramsObj;
+            }
+            if (request.TargetQuery != null) obj["targetQuery"] = request.TargetQuery;
+            if (request.PersistedState != null) obj["persistedState"] = Properties(request.PersistedState);
+            if (productId != null) obj["productId"] = productId;
             if (request.Locale != null) obj["locale"] = Text(request.Locale, "Locale");
             if (request.CustomerEmail != null) obj["customerEmail"] = Text(request.CustomerEmail, "CustomerEmail");
-            if (request.ScreenState != null) obj["screenState"] = Scalars(request.ScreenState);
             return obj;
         }
-        internal static JObject BreakoutSessionPayload(WebBreakoutSession session)
+        internal static JObject WebSessionPayload(WebSession session)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (session.ExpiresAtMs < 0) throw Invalid("ExpiresAtMs must be non-negative");
-            return new JObject
+            var obj = new JObject
             {
-                ["breakoutId"] = Text(session.BreakoutId, "BreakoutId"),
-                ["entryUrl"] = Text(session.EntryUrl, "EntryUrl"),
+                ["sessionId"] = Text(session.SessionId, "SessionId"),
+                ["sessionUrl"] = Text(session.SessionUrl, "SessionUrl"),
                 ["expiresAtMs"] = session.ExpiresAtMs,
             };
+            if (session.PrecreatedStripeSessionId != null)
+                obj["precreatedStripeSessionId"] = Text(session.PrecreatedStripeSessionId, "PrecreatedStripeSessionId");
+            return obj;
+        }
+        internal static WebFunnelException ParseWebFunnelError(JObject error)
+        {
+            var code = (string)error["code"] ?? "web_claim_failed";
+            var message = (string)error["message"] ?? "Web claim failed";
+            return new WebFunnelException(
+                code,
+                message,
+                error["statusCode"]?.Type == JTokenType.Integer ? (int?)error["statusCode"] : null,
+                error["manageUrl"]?.Type == JTokenType.String ? (string)error["manageUrl"] : null,
+                error["retryAfterMs"]?.Type == JTokenType.Integer ? (long?)error["retryAfterMs"] : null,
+                (bool?)error["isRetryable"] == true);
         }
         internal static NuxieException ParseError(JObject error)
         {
+            if ((bool?)error["isWebFunnelError"] == true) return ParseWebFunnelError(error);
             var code = (string)error["code"] ?? "nativeError";
             var message = (string)error["message"] ?? "Native request failed";
-            if ((bool?)error["isWebFunnelError"] == true)
-            {
-                return new WebFunnelException(
-                    code,
-                    message,
-                    error["statusCode"]?.Type == JTokenType.Integer ? (int?)error["statusCode"] : null,
-                    error["manageUrl"]?.Type == JTokenType.String ? (string)error["manageUrl"] : null,
-                    error["retryAfterMs"]?.Type == JTokenType.Integer ? (long?)error["retryAfterMs"] : null,
-                    (bool?)error["isRetryable"] == true);
-            }
             return new NuxieException(code, message);
         }
     }

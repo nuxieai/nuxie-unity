@@ -6,7 +6,7 @@ Namespace `Nuxie.Unity`; `Nuxie.Client` implements `INuxieClient`. Configuration
 | --- | --- |
 | Status | Setup state, native/wrapper versions (`0.11.0`), typed setup error. |
 | Features | Global snapshot: Unknown, Reconciling, Ready; ulong identity generation/revision and Feature map. Reading does not fetch. |
-| ConfigureAsync(NuxieOptions) | Shared asynchronous setup (`IosApiKey`, `AndroidApiKey`, `Environment`, `LogLevel`, `ExperiencesEnabled`, `WebCheckoutRouting`, `Billing`); conflicting options require shutdown. |
+| ConfigureAsync(NuxieOptions) | Shared asynchronous setup (`IosApiKey`, `AndroidApiKey`, `Environment`, `LogLevel`, `ExperiencesEnabled`, `Billing`); conflicting options require shutdown. |
 | GetIdentityAsync() | Coherent CustomerId, AnonymousId and IsIdentified. |
 | IdentifyAsync(customerId, IdentityOptions) | Identity transition; optional properties/set-once properties. Concurrent identity transitions reject with identityBusy. |
 | ResetAsync() | Rotate to anonymous identity and invalidate old observations. |
@@ -20,14 +20,17 @@ Namespace `Nuxie.Unity`; `Nuxie.Client` implements `INuxieClient`. Configuration
 | CanHandleWebClaimUrlAsync(url, claimQueryParameter) | Checks whether a URL carries a Nuxie Web2App `/r/<token>` or query claim link (safe to call before `ConfigureAsync`). |
 | HandleDeepLinkAsync(url, claimQueryParameter) | Redeems a Web2App claim URL if present and returns nullable `WebClaimRedemptionResult`. |
 | HandleIntentAsync(claimQueryParameter) | Android helper that inspects and redeems the current launch/resume Activity `Intent` (`null` on iOS). |
-| RedeemWebClaimAsync(token) | Redeems a raw claim token directly and returns `WebClaimRedemptionResult`. |
-| PrepareWebBreakoutAsync(WebBreakoutRequest) | Pre-stages an App2Web `WebBreakoutSession`. |
-| OpenWebBreakoutAsync(WebBreakoutSession) | Opens a prepared Breakout session in the external browser and arms foreground reconciliation. |
-| StartWebBreakoutAsync(WebBreakoutRequest) | Prepares and opens an App2Web Breakout checkout session. |
+| RedeemWebClaimUrlAsync(url, claimQueryParameter) | Extracts and redeems a claim token from `url`, throwing `WebFunnelException` (`invalid_url`) if absent. |
+| RedeemWebClaimTokenAsync(token) | Redeems a raw claim token directly and returns `WebClaimRedemptionResult`. |
+| PrepareWebSessionAsync(WebSessionRequest) | Pre-stages an App-to-Web surface session (`WebSession`). |
+| OpenWebSessionAsync(WebSessionRequest) | Prepares (or reuses a matching pre-staged) `WebSession`, opens it in the browser, and arms foreground reconciliation. |
+| OpenWebSessionAsync(WebSession) | Opens a prepared `WebSession` in the browser and arms foreground reconciliation. |
+| GetWebSessionStatusAsync(sessionId) | Fetches the authoritative server lifecycle snapshot (`WebSessionStatus`) for a Web Surface Session. |
+| ReconcilePendingWebSessionAsync() | Reconciles any pending App-to-Web surface session on demand. |
 | ShutdownAsync() | Explicit native shutdown; scene destruction does not invoke it. |
 | SubscribeStatus / SubscribeFeatures | IDisposable subscription; immediate current state and subsequent updates. |
 | ObserveFeature(featureId, observer) | IDisposable selected observation; suppresses unrelated Feature updates. |
-| SubscribeAppAction / SubscribeWebClaimRedeemed / SubscribeErrors | IDisposable main-thread notifications. Listener exceptions are isolated. |
+| SubscribeAppAction / SubscribeWebClaimRedeemed / SubscribeWebClaimFailed / SubscribeErrors | IDisposable main-thread notifications. Listener exceptions are isolated. |
 
 Feature access: `FeatureId`, `Allowed`, `IsMetered`, `Unlimited`, nullable integer `Balance`, nullable millisecond timestamps `EndsAtMs` and `StaleAtMs`, plus helpers `HasAccess`, `HasBalance`, and `CanAfford(int requiredBalance = 1)`. Unknown does not mean denied. Ready can be empty. Delayed reads after an identity/session change fail as `staleOperation`.
 
@@ -35,4 +38,4 @@ Spend result: `FeatureId`, `Operation`, `Amount`, `Spent`, nullable `Reason` (su
 
 Use `NuxieBilling.External(controller)` for existing checkout ownership. `INuxiePurchaseController` exposes `Task<PurchaseResult> PurchaseAsync(StoreProduct)` and `Task<RestoreResult> RestorePurchasesAsync()`. Results preserve Purchased/Cancelled/Pending/Failed and Restored/NoPurchases/Failed. `StoreProduct` includes exact product/offer IDs, nullable placement, display fields, eligibility evidence and immutable `Details` containing native pricing phases and introductory terms. The native delegate enforces timeout and exactly-once settlement. Do not grant access just because checkout started.
 
-`NuxieException.Code` distinguishes `invalidArgument`, `notConfigured`, `alreadyConfigured`, `wrongThread`, `unsupportedPlatform`, `staleOperation`, `identityBusy`, and native errors. `WebFunnelException` subclasses `NuxieException` with optional `StatusCode`, `ManageUrl`, `RetryAfterMs`, and `IsRetryable` for structured Web2App/Breakout errors. No public cancellation claims to undo a durable spend. A scene can stop observing while native work continues; retry uncertain commands with the original operation ID.
+`NuxieException.Code` distinguishes `invalidArgument`, `notConfigured`, `alreadyConfigured`, `wrongThread`, `unsupportedPlatform`, `staleOperation`, `identityBusy`, and native errors. `WebFunnelException` subclasses `NuxieException` with optional `StatusCode`, `ManageUrl`, `RetryAfterMs`, and `IsRetryable` for structured Web2App and Web Surface Session errors. No public cancellation claims to undo a durable spend. A scene can stop observing while native work continues; retry uncertain commands with the original operation ID.
