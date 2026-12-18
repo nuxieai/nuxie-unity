@@ -44,7 +44,6 @@ internal final class UnityNuxStandaloneBridge: @unchecked Sendable {
   private var pendingStoreProducts: [String: PendingStoreProduct] = [:]
   private var pendingStoreHas: [String: PendingStoreHas] = [:]
   private var pendingStoreStatuses: [String: PendingStoreStatus] = [:]
-  private var inFlightRefreshes: Set<String> = []
   private var invalidated = false
 
   @MainActor
@@ -70,41 +69,13 @@ internal final class UnityNuxStandaloneBridge: @unchecked Sendable {
   func preload(sourceJson: String) async throws {
     let sourceObj = try Self.decodeJSONObject(sourceJson, label: "source")
     let bundle = try Self.parseBundle(sourceObj)
-    var wasCached = false
-    if case .remote(let url, let trust, .cacheFirstThenRefresh) = bundle {
-      wasCached = (try? await NuxLoader.shared.load(.remote(url: url, trust: trust, cache: .cacheOnly))) != nil
-    }
     _ = try await NuxLoader.shared.load(bundle)
-    if wasCached {
-      scheduleBackgroundRefreshIfNeeded(bundle)
-    }
-  }
-
-  private func scheduleBackgroundRefreshIfNeeded(_ bundle: NuxBundle) {
-    guard case .remote(let url, _, .cacheFirstThenRefresh) = bundle else { return }
-    let key = url.absoluteString
-    let shouldStart = lock.withLock { () -> Bool in
-      guard !invalidated, !inFlightRefreshes.contains(key) else { return false }
-      inFlightRefreshes.insert(key)
-      return true
-    }
-    guard shouldStart else { return }
-    Task.detached(priority: .utility) { [weak self] in
-      defer {
-        _ = self?.lock.withLock { self?.inFlightRefreshes.remove(key) }
-      }
-      _ = try? await NuxLoader.shared.refresh(bundle)
-    }
   }
 
   @MainActor
   func present(startPayloadJson: String) async throws {
     let payload = try Self.decodeJSONObject(startPayloadJson, label: "startPayload")
     let parsed = try parseSessionStart(payload)
-    var wasCached = false
-    if case .remote(let url, let trust, .cacheFirstThenRefresh) = parsed.bundle {
-      wasCached = (try? await NuxLoader.shared.load(.remote(url: url, trust: trust, cache: .cacheOnly))) != nil
-    }
     guard !lock.withLock({ invalidated }) else {
       throw Self.bridgeFailure("runtimeDetached", "Unity bridge was invalidated before presentation started.")
     }
@@ -116,9 +87,6 @@ internal final class UnityNuxStandaloneBridge: @unchecked Sendable {
       from: host,
       configuration: parsed.configuration
     )
-    if wasCached {
-      scheduleBackgroundRefreshIfNeeded(parsed.bundle)
-    }
     if !parsed.outcomeFlag.finished {
       sessions[parsed.sessionId] = ModalSession(
         handle: handle,
@@ -226,10 +194,12 @@ internal final class UnityNuxStandaloneBridge: @unchecked Sendable {
     products.forEach { $0.continuation.resume(returning: .failure(NuxStoreError.other(reason))) }
     hasCalls.forEach { $0.continuation.resume(returning: .failure(NuxStoreError.other(reason))) }
     statuses.forEach { $0.continuation.resume(returning: .failed) }
-    // Release active session handles without invoking `handle.dismiss()` so
+    // Tear down active session handles without invoking `handle.dismiss()` so
     // persisted checkpoints survive Unity runtime teardown / app quit.
     Task { @MainActor in
+      let active = Array(self.sessions.values)
       self.sessions.removeAll()
+      active.forEach { $0.handle.teardown() }
     }
   }
 

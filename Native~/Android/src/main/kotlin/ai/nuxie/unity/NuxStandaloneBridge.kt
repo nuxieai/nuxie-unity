@@ -149,9 +149,11 @@ internal class UnityNuxStandaloneBridge(
   }
 
   fun cancelAll(reason: String) {
-    // Release tracked sessions without invoking `handle.dismiss()` so persisted
+    // Tear down active modal handles without invoking `handle.dismiss()` so persisted
     // checkpoints survive Unity runtime teardown / application quit.
+    val active = sessions.values.toList()
     sessions.clear()
+    active.forEach { runCatching { it.handle.teardown() } }
     pendingExterns.values.forEach {
       it.deferred.complete(NuxExternResult.Failure(NuxFailureCode.REFUSED, reason, "Unity bridge detached."))
     }
@@ -403,12 +405,10 @@ internal class UnityNuxStandaloneBridge(
       val bundleId = obj.optString("bundleId", "")
       val minimumVersion = if (obj.has("minimumVersion") && !obj.isNull("minimumVersion")) obj.getLong("minimumVersion") else null
       val enforceMonotonic = obj.optBoolean("enforceMonotonicVersion", false)
-      val trustDomain = obj.optString("antiRollbackTrustDomain", "").trim()
-      if (enforceMonotonic && trustDomain.isNotEmpty()) {
-        throw UnityNuxBridgeFailure(
-          "unsupportedOperation",
-          "Pinned nuxie-android NuxTrustPolicy.Signed does not support explicit antiRollbackTrustDomain.",
-        )
+      val trustDomain = if (obj.has("antiRollbackTrustDomain") && !obj.isNull("antiRollbackTrustDomain")) {
+        obj.getString("antiRollbackTrustDomain")
+      } else {
+        null
       }
       NuxTrustPolicy.Signed(
         publicKeys = keys,
@@ -418,6 +418,7 @@ internal class UnityNuxStandaloneBridge(
         clockSkewToleranceMillis = obj.optLong("clockSkewToleranceMs", NuxTrustPolicy.Signed.DEFAULT_CLOCK_SKEW_MILLIS),
         enforceMonotonicVersion = enforceMonotonic,
         watermarkStoreFile = obj.optString("watermarkStoragePath", "").takeIf { it.isNotEmpty() }?.let(::File),
+        antiRollbackTrustDomain = trustDomain,
       )
     }
     else -> throw UnityNuxBridgeFailure("invalidTrustPolicy", "Unknown NuxTrustPolicy kind '$kind'.")
