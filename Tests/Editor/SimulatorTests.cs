@@ -26,14 +26,16 @@ namespace Nuxie.Unity.Tests
             var redeemed = await client.RedeemWebClaimUrlAsync("https://demo.nuxie.app/r/abcdefghijklmnop");
             Assert.IsFalse(redeemed.IsWebSessionReturn);
 
-            var prepared = await client.PrepareWebSessionAsync(new WebSessionRequest
+            var request = new WebSessionRequest
             {
                 AuthoredExperienceId = "exp_sim",
                 TargetRoute = "checkout",
                 PersistedState = new Dictionary<string, object> { ["step"] = 2 },
-            });
+            };
+            var prepared = await client.PrepareWebSessionAsync(request);
             Assert.AreEqual(WebSessionLifecycleStatus.Prepared, (await client.GetWebSessionStatusAsync(prepared.SessionId)).Status);
-            await client.OpenWebSessionAsync(prepared);
+            var reused = await client.OpenWebSessionAsync(request);
+            Assert.AreEqual(prepared, reused);
             Assert.AreEqual(WebSessionLifecycleStatus.Opened, (await client.GetWebSessionStatusAsync(prepared.SessionId)).Status);
 
             WebClaimRedemptionResult observed = null;
@@ -45,6 +47,24 @@ namespace Nuxie.Unity.Tests
             Assert.IsTrue(observed.IsWebSessionReturn);
             Assert.AreEqual(prepared.SessionId, observed.SessionId);
             Assert.AreEqual(WebSessionLifecycleStatus.Completed, (await client.GetWebSessionStatusAsync(prepared.SessionId)).Status);
+
+            WebFunnelException reopenError = null;
+            try { await client.OpenWebSessionAsync(prepared); }
+            catch (WebFunnelException ex) { reopenError = ex; }
+            Assert.IsNotNull(reopenError);
+            Assert.AreEqual("web_session_not_openable", reopenError.Code);
+
+            WebFunnelException failedClaim = null;
+            using (client.SubscribeWebClaimFailed(e => failedClaim = e))
+            {
+                WebFunnelException thrown = null;
+                try { await client.RedeemWebClaimTokenAsync("short"); }
+                catch (WebFunnelException ex) { thrown = ex; }
+                Assert.IsNotNull(thrown);
+                Assert.AreEqual("invalid_token", thrown.Code);
+            }
+            Assert.IsNotNull(failedClaim);
+            Assert.AreEqual("invalid_token", failedClaim.Code);
 
             await client.ShutdownAsync();
         }

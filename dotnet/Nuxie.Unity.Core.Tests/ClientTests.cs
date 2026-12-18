@@ -358,6 +358,22 @@ namespace Nuxie.Unity.Tests
 
             Assert.Throws<NuxieException>(() => Wire.Properties(new Dictionary<string, object> { ["huge"] = ulong.MaxValue }));
 
+            var nestedStrings = new Dictionary<string, string> { ["tier"] = "pro" };
+            var claimModel = new WebClaimRedemptionResult(
+                "redeemed",
+                "same_person",
+                "web_claim",
+                customerProperties: new Dictionary<string, object> { ["meta"] = nestedStrings });
+            nestedStrings["tier"] = "mutated";
+            var frozenMeta = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object>>(claimModel.CustomerProperties["meta"]);
+            Assert.Equal("pro", frozenMeta["tier"]);
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, object>)frozenMeta).Add("extra", "x"));
+            Assert.Throws<ArgumentException>(() => new WebClaimRedemptionResult(
+                "redeemed",
+                "same_person",
+                "web_claim",
+                customerProperties: new Dictionary<string, object> { ["bad"] = new object() }));
+
             var observed = new List<WebClaimRedemptionResult>();
             var failures = new List<WebFunnelException>();
             using var sub = c.SubscribeWebClaimRedeemed(r => observed.Add(r));

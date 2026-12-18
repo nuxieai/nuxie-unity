@@ -51,13 +51,23 @@ namespace Nuxie.Unity
                     foreach (var pair in dict) copy.Add(pair.Key, FreezeValue(pair.Value, seen, depth + 1));
                     return new ReadOnlyDictionary<string, object>(copy);
                 }
+                if (value is System.Collections.IDictionary nonGenericDict)
+                {
+                    var copy = new Dictionary<string, object>();
+                    foreach (System.Collections.DictionaryEntry entry in nonGenericDict)
+                    {
+                        if (!(entry.Key is string key)) throw new ArgumentException("Nested dictionary keys must be strings");
+                        copy.Add(key, FreezeValue(entry.Value, seen, depth + 1));
+                    }
+                    return new ReadOnlyDictionary<string, object>(copy);
+                }
                 if (value is System.Collections.IList list)
                 {
                     var copy = new List<object>(list.Count);
                     foreach (var item in list) copy.Add(FreezeValue(item, seen, depth + 1));
                     return copy.AsReadOnly();
                 }
-                return value;
+                throw new ArgumentException("Unsupported nested value type: " + value.GetType().Name);
             }
             finally { seen.Remove(value); }
         }

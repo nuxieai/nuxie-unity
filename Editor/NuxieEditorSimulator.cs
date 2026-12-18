@@ -118,15 +118,59 @@ namespace Nuxie.Unity.Editor
                 ["sessionId"] = (JToken)sessionId ?? JValue.CreateNull(),
                 ["cancelled"] = cancelled,
             };
+            private static JToken CanonicalizeToken(JToken token)
+            {
+                if (token is JObject obj)
+                {
+                    var sorted = new JObject();
+                    var props = new List<JProperty>(obj.Properties());
+                    props.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+                    foreach (var p in props) sorted.Add(p.Name, CanonicalizeToken(p.Value));
+                    return sorted;
+                }
+                if (token is JArray arr)
+                {
+                    var copy = new JArray();
+                    foreach (var item in arr) copy.Add(CanonicalizeToken(item));
+                    return copy;
+                }
+                return token.DeepClone();
+            }
+            private static string CanonicalRequestKey(JObject request) => Wire.Encode((JObject)CanonicalizeToken(request));
+            private static JObject WebSessionSummary(JObject record) => new JObject
+            {
+                ["sessionId"] = record["sessionId"].DeepClone(),
+                ["sessionUrl"] = record["sessionUrl"].DeepClone(),
+                ["expiresAtMs"] = record["expiresAtMs"].DeepClone(),
+                ["precreatedStripeSessionId"] = record["precreatedStripeSessionId"].DeepClone(),
+            };
             private JObject CreateSimulatedWebSession(JObject request, bool markOpened)
             {
+                var requestKey = CanonicalRequestKey(request);
+                var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (markOpened)
+                {
+                    foreach (var pair in webSessions)
+                    {
+                        var candidate = pair.Value;
+                        if ((string)candidate["status"] == "prepared" &&
+                            (long)candidate["expiresAtMs"] > nowMs &&
+                            (string)candidate["requestKey"] == requestKey)
+                        {
+                            candidate["status"] = "opened";
+                            pendingWebSessionId = pair.Key;
+                            return WebSessionSummary(candidate);
+                        }
+                    }
+                }
                 var sessionId = "wss_sim_" + Guid.NewGuid().ToString("N").Substring(0, 8);
                 var sessionUrl = "https://simulator.nuxie.app/s/" + sessionId;
                 var expiresAtMs = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeMilliseconds();
-                webSessions[sessionId] = new JObject
+                var record = new JObject
                 {
                     ["sessionId"] = sessionId,
                     ["sessionUrl"] = sessionUrl,
+                    ["requestKey"] = requestKey,
                     ["status"] = markOpened ? "opened" : "prepared",
                     ["authoredExperienceId"] = request["authoredExperienceId"]?.DeepClone() ?? JValue.CreateNull(),
                     ["targetRoute"] = request["targetRoute"]?.DeepClone() ?? JValue.CreateNull(),
@@ -139,14 +183,9 @@ namespace Nuxie.Unity.Editor
                     ["expiresAtMs"] = expiresAtMs,
                     ["precreatedStripeSessionId"] = JValue.CreateNull(),
                 };
+                webSessions[sessionId] = record;
                 if (markOpened) pendingWebSessionId = sessionId;
-                return new JObject
-                {
-                    ["sessionId"] = sessionId,
-                    ["sessionUrl"] = sessionUrl,
-                    ["expiresAtMs"] = expiresAtMs,
-                    ["precreatedStripeSessionId"] = JValue.CreateNull(),
-                };
+                return WebSessionSummary(record);
             }
             public Task<string> Invoke(string method, JObject args)
             {
@@ -195,6 +234,20 @@ namespace Nuxie.Unity.Editor
                         Emit("webClaimRedeemed", urlClaimEvt);
                         break;
                     case "redeemWebClaimToken":
+                        var rawToken = ((string)args["token"] ?? "").Trim();
+                        if (!IsValidToken(rawToken))
+                        {
+                            var failurePayload = new JObject
+                            {
+                                ["isWebFunnelError"] = true,
+                                ["code"] = "invalid_token",
+                                ["message"] = "Claim token must be 16 to 256 URL-safe characters.",
+                                ["isRetryable"] = false,
+                                ["identityGeneration"] = generation.ToString(),
+                            };
+                            Emit("webClaimFailed", failurePayload);
+                            throw new WebFunnelException("invalid_token", "Claim token must be 16 to 256 URL-safe characters.");
+                        }
                         result = SimulatedClaimRedemption();
                         var claimEvt = (JObject)result.DeepClone();
                         claimEvt["identityGeneration"] = generation.ToString();
@@ -216,6 +269,17 @@ namespace Nuxie.Unity.Editor
                         {
                             throw new WebFunnelException("web_session_identity_mismatch", "Web session is no longer active or belongs to a different account; prepare a fresh session.");
                         }
+                        var openNowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        if ((long)storedSession["expiresAtMs"] <= openNowMs)
+                        {
+                            if ((string)storedSession["status"] == "prepared" || (string)storedSession["status"] == "opened")
+                                storedSession["status"] = "expired";
+                            throw new WebFunnelException("web_session_expired", "Web session has expired; prepare a fresh session.", statusCode: 410);
+                        }
+                        if ((string)storedSession["status"] != "prepared")
+                        {
+                            throw new WebFunnelException("web_session_not_openable", "Web session has already been opened or completed; prepare a fresh session.", statusCode: 409);
+                        }
                         storedSession["status"] = "opened";
                         pendingWebSessionId = targetId;
                         break;
@@ -223,6 +287,12 @@ namespace Nuxie.Unity.Editor
                         var statusId = (string)args["sessionId"];
                         if (statusId == null || !webSessions.TryGetValue(statusId, out var statusRecord))
                             throw new WebFunnelException("web_session_not_found", "Simulated web session not found.", statusCode: 404);
+                        if (((string)statusRecord["status"] == "prepared" || (string)statusRecord["status"] == "opened") &&
+                            (long)statusRecord["expiresAtMs"] <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                        {
+                            statusRecord["status"] = "expired";
+                            if (pendingWebSessionId == statusId) pendingWebSessionId = null;
+                        }
                         result = new JObject
                         {
                             ["sessionId"] = statusRecord["sessionId"].DeepClone(),
@@ -241,10 +311,16 @@ namespace Nuxie.Unity.Editor
                     case "reconcilePendingWebSession":
                         if (pendingWebSessionId != null && webSessions.TryGetValue(pendingWebSessionId, out var pendingRecord))
                         {
-                            pendingRecord["status"] = "completed";
-                            pendingRecord["completedAtMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            var reconcileNowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                             var reconciledId = pendingWebSessionId;
                             pendingWebSessionId = null;
+                            if ((long)pendingRecord["expiresAtMs"] <= reconcileNowMs)
+                            {
+                                pendingRecord["status"] = "expired";
+                                break;
+                            }
+                            pendingRecord["status"] = "completed";
+                            pendingRecord["completedAtMs"] = reconcileNowMs;
                             var reconciled = SimulatedClaimRedemption(
                                 kind: "web_session_return",
                                 sessionId: reconciledId,
