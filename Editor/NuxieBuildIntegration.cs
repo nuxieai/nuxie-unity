@@ -79,9 +79,6 @@ namespace Nuxie.Unity.Editor
             var settings = Path.Combine(root,"settings.gradle");
             AppendOnce(settings,"// Nuxie repository", "\ndependencyResolutionManagement { repositories { maven { url uri(\"${rootDir}/nuxie-maven\") } } }\n");
             AppendOnce(Path.Combine(path,"build.gradle"),"// Nuxie dependency", "\ndependencies { implementation 'ai.nuxie:nuxie-unity-bridge:0.12.0' }\n");
-            // The pinned native SDK supplies the newer shared C++ runtime. Keep one copy
-            // in the final app instead of selecting an arbitrary duplicate in the launcher.
-            AppendOnce(Path.Combine(path,"build.gradle"),"// Nuxie shared C++ runtime", "\nandroid { packaging { jniLibs { excludes += ['**/libc++_shared.so'] } } }\n");
         }
         private static void AppendOnce(string file,string marker,string contents)
         { var text = File.ReadAllText(file); if (!text.Contains(marker)) File.AppendAllText(file,"\n" + marker + contents); }

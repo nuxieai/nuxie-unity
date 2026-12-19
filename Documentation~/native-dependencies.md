@@ -10,6 +10,6 @@ Only generated export files are edited. Keep package metadata/GUIDs in source; d
 
 Development endpoints are intentionally native-debug-only: `NUXIE_UNITY_API_ENDPOINT` launch environment on iOS and an Intent string extra of the same name on Android. Use the local backend's resolved port map. The public SDK does not expose a production endpoint override.
 
-The Android export excludes Unity's `libc++_shared.so` from the unityLibrary module so the app packages the C++ runtime supplied by the pinned Nuxie AAR. This avoids duplicate native libraries and uses the runtime that Nuxie's native renderer was built against. Qualify your game's other native plugins with this shared runtime.
+Nuxie's Android native libraries (`libnux_capi.so` and `libnuxie_runtime_android.so`) statically link the C++ runtime and do not package `libc++_shared.so`, so the Android export leaves Unity's C++ runtime untouched.
 
 iOS Debug exports define Swift `DEBUG` for the bridge's local endpoint override. The example adds local-network access only for development exports; Android uses a debug-source-set manifest. These settings do not introduce a public endpoint override in the C# API.
