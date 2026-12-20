@@ -12,9 +12,9 @@ namespace Nuxie.Unity.Tests
             var client = simulator.Client;
             await client.ConfigureAsync(new NuxieOptions { IosApiKey = "simulated", AndroidApiKey = "simulated" });
             Assert.AreEqual("SIMULATED",client.Status.NativeVersion);
-            Assert.AreEqual("0.12.0",client.Status.WrapperVersion);
+            Assert.AreEqual("0.13.0",client.Status.WrapperVersion);
             var diagnostics = client.Diagnose();
-            Assert.AreEqual("0.12.0",diagnostics.WrapperVersion);
+            Assert.AreEqual("0.13.0",diagnostics.WrapperVersion);
             Assert.AreEqual("SIMULATED",diagnostics.NativeVersion);
             Assert.AreEqual(NuxieStatusKind.Configured,diagnostics.Status);
             await client.IdentifyAsync("player");

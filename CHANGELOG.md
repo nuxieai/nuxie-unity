@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.0]
+
+- Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.13.0` (`0617d83b8e8e8c7eac2095e1a2da0c2b13d4db2a`) and `nuxie-android` `0.13.0` (`da04c2d15ba0881372da40c0200cc5176ecd219a`), adopting embedded `nux` `0.16.0` runtimes across iOS and Android.
+- **Breaking standalone bundle format change (`PRMP` v30 → v35):** Underlying `nuxie-ios` and `nuxie-android` `0.13.0` runtimes enforce a strict `PRMP` v35 floor for standalone `.nux` bundles. Rebuild standalone bundles with a `PRMP` v35-compatible `nux` compiler (`0.16.0+`), re-sign signed bundles, and increment the bundle `version` when anti-rollback protection is enabled.
+- Updated UPM/Gradle bridge packaging (`ai.nuxie:nuxie-unity-bridge:0.13.0`), Bazel module metadata, native sync fixtures, tests, and install documentation for `0.13.0`.
+
 ## [0.12.0]
 
 - Migrated `NATIVE-PINS.json` to unified v2 schema (`schemaVersion: 2`) aligned with `nuxie-ios` `0.12.0` (`d1899937186b4b0d58c6814440e7bcc92d863854`) and `nuxie-android` `0.12.0` (`7365977f6d060f74150edada867d5fd14ce03025`).
