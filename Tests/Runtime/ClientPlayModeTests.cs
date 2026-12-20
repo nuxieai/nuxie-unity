@@ -81,7 +81,7 @@ namespace Nuxie.Unity.Tests
             {
                 session = (string)Newtonsoft.Json.Linq.JObject.Parse((string)arguments["configuration"])["session"];
                 return System.Threading.Tasks.Task.FromResult(new Newtonsoft.Json.Linq.JObject {
-                    ["contract"] = global::Nuxie.Unity.Internal.Wire.BridgeContractVersion, ["session"] = session, ["nativeVersion"] = "0.12.0", ["snapshot"] = Snapshot(initial,0)
+                    ["contract"] = global::Nuxie.Unity.Internal.Wire.BridgeContractVersion, ["session"] = session, ["nativeVersion"] = "0.13.0", ["snapshot"] = Snapshot(initial,0)
                 }.ToString());
             }
             internal void Emit(string state) => Event?.Invoke(new Newtonsoft.Json.Linq.JObject {
