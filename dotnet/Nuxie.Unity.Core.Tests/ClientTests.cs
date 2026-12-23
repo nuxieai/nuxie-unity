@@ -26,7 +26,7 @@ namespace Nuxie.Unity.Tests
             Calls.Add(method);
             if (method == "configure") { Configuration = Wire.Object((string)args["configuration"]); Session = (string)Configuration["session"]; }
             if (Handler != null) return Handler(method,args);
-            return Task.FromResult(method == "configure" ? Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = Session, ["nativeVersion"] = "0.13.0", ["snapshot"] = Snapshot() }) : method == "identify" || method == "reset" ? Wire.Encode(Snapshot("1","1","ready")) : null);
+            return Task.FromResult(method == "configure" ? Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion, ["session"] = Session, ["nativeVersion"] = "0.14.0", ["snapshot"] = Snapshot() }) : method == "identify" || method == "reset" ? Wire.Encode(Snapshot("1","1","ready")) : null);
         }
     }
     public sealed class ClientTests
@@ -38,8 +38,8 @@ namespace Nuxie.Unity.Tests
             var c = new Client(t); var options = Options(); var first = c.ConfigureAsync(options);
             Assert.Same(first,c.ConfigureAsync(Options())); options.IosApiKey = "changed";
             await Assert.ThrowsAsync<NuxieException>(() => c.ConfigureAsync(options));
-            completion.SetResult(Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion,["session"] = t.Session,["nativeVersion"] = "0.13.0",["snapshot"] = FakeTransport.Snapshot() }));
-            await first; Assert.Equal(NuxieStatusKind.Configured,c.Status.State); Assert.Equal("0.13.0",c.Status.WrapperVersion); Assert.Single(t.Calls);
+            completion.SetResult(Wire.Encode(new JObject { ["contract"] = Wire.BridgeContractVersion,["session"] = t.Session,["nativeVersion"] = "0.14.0",["snapshot"] = FakeTransport.Snapshot() }));
+            await first; Assert.Equal(NuxieStatusKind.Configured,c.Status.State); Assert.Equal("0.14.0",c.Status.WrapperVersion); Assert.Single(t.Calls);
         }
         [Fact] public async Task SetupObserverCanReenterAndFailureCanRetry()
         {
@@ -421,7 +421,7 @@ namespace Nuxie.Unity.Tests
             var t = new FakeTransport(); var c = new Client(t);
             var before = c.Diagnose();
             Assert.Equal("ios", before.Platform);
-            Assert.Equal("0.13.0", before.WrapperVersion);
+            Assert.Equal("0.14.0", before.WrapperVersion);
             Assert.Null(before.NativeVersion);
             Assert.Equal(Wire.BridgeContractVersion, before.BridgeContractVersion);
             Assert.Equal(NuxieStatusKind.Unconfigured, before.Status);
@@ -458,7 +458,7 @@ namespace Nuxie.Unity.Tests
 
             var active = c.Diagnose();
             Assert.Equal(NuxieStatusKind.Configured, active.Status);
-            Assert.Equal("0.13.0", active.NativeVersion);
+            Assert.Equal("0.14.0", active.NativeVersion);
             Assert.True(active.HasActiveSession);
             Assert.True(active.ExternalBillingEnabled);
             Assert.Equal(NuxieEnvironment.Development, active.Environment);
@@ -473,8 +473,8 @@ namespace Nuxie.Unity.Tests
             var json = active.ToJson();
             Assert.DoesNotContain("pk_live_super_secret", json, StringComparison.Ordinal);
             var parsed = Wire.Object(json);
-            Assert.Equal("0.13.0", (string)parsed["wrapperVersion"]);
-            Assert.Equal("0.13.0", (string)parsed["nativeVersion"]);
+            Assert.Equal("0.14.0", (string)parsed["wrapperVersion"]);
+            Assert.Equal("0.14.0", (string)parsed["nativeVersion"]);
             Assert.Equal("Configured", (string)parsed["status"]);
             Assert.Equal("4", (string)parsed["identityGeneration"]);
             Assert.Equal("19", (string)parsed["featureRevision"]);
