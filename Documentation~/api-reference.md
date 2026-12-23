@@ -4,7 +4,7 @@ Namespace `Nuxie.Unity`; `Nuxie.Client` implements `INuxieClient`. Configuration
 
 | Member | Result and meaning |
 | --- | --- |
-| Status | Setup state, native/wrapper versions (`0.13.0`), typed setup error. |
+| Status | Setup state, native/wrapper versions (`0.14.0`), typed setup error. |
 | Features | Global snapshot: Unknown, Reconciling, Ready; ulong identity generation/revision and Feature map. Reading does not fetch. |
 | Diagnose() | Returns an immutable `NuxieDiagnostics` snapshot (versions, contract, status, error, feature metadata, observer counts) without leaking API keys. |
 | ConfigureAsync(NuxieOptions) | Shared asynchronous setup (`IosApiKey`, `AndroidApiKey`, `Environment`, `LogLevel`, `ExperiencesEnabled`, `Billing`); conflicting options require shutdown. |

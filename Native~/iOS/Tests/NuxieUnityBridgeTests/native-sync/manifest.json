@@ -1,6 +1,6 @@
 {
-  "nativeIOSRevision": "0617d83b8e8e8c7eac2095e1a2da0c2b13d4db2a",
-  "nativeAndroidRevision": "da04c2d15ba0881372da40c0200cc5176ecd219a",
+  "nativeIOSRevision": "12540acde66275422ecb6579f76e158bf3fa1143",
+  "nativeAndroidRevision": "820f6f6f3c6879dcaff7d1753b6d79324a79ec87",
   "sourceRepository": "https://github.com/nuxieai/nuxie-ios.git",
   "source": "fixtures/signing/published-experience-admission.json",
   "sourceSha256": "6d1b5eb6724bffb8ba9d1f790d492920db2b07837c8e1e340c9d701c4f028682",

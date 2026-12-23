@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0]
+
+- Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.14.0` (`12540acde66275422ecb6579f76e158bf3fa1143`) and `nuxie-android` `0.14.0` (`820f6f6f3c6879dcaff7d1753b6d79324a79ec87`), adopting embedded `nux` `0.17.0` runtimes (`nux-apple-v0.17.0` / `nux-android-v0.17.0`, C-API ABI v5, zero legacy `.riv` runtime code) across iOS and Android.
+- **Breaking standalone bundle format change (`PRMP` v35 → v36):** Underlying `nuxie-ios` and `nuxie-android` `0.14.0` runtimes enforce a strict `PRMP` v36 floor for standalone `.nux` bundles. Rebuild standalone bundles with a `PRMP` v36-compatible `nux` compiler (`0.17.0+`), re-sign signed bundles, and increment the bundle `version` when anti-rollback protection is enabled.
+- Inherited native runtime improvements from `nuxie-ios` and `nuxie-android` `0.14.0`, including Primer root `status-bar`/`home-bar` appearance wiring and `pk_draft` staging key / W25 `PreviewSession` support.
+- Updated UPM/Gradle bridge packaging (`ai.nuxie:nuxie-unity-bridge:0.14.0`), Bazel module metadata, native sync fixtures, tests, and install documentation for `0.14.0`.
+
 ## [0.13.0]
 
 - Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.13.0` (`0617d83b8e8e8c7eac2095e1a2da0c2b13d4db2a`) and `nuxie-android` `0.13.0` (`da04c2d15ba0881372da40c0200cc5176ecd219a`), adopting embedded `nux` `0.16.0` runtimes across iOS and Android.
