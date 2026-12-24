@@ -4,7 +4,7 @@ Namespace `Nuxie.Unity`; `Nuxie.Client` implements `INuxieClient`. Configuration
 
 | Member | Result and meaning |
 | --- | --- |
-| Status | Setup state, native/wrapper versions (`0.14.0`), typed setup error. |
+| Status | Setup state, native/wrapper versions (`0.15.0`), typed setup error. |
 | Features | Global snapshot: Unknown, Reconciling, Ready; ulong identity generation/revision and Feature map. Reading does not fetch. |
 | Diagnose() | Returns an immutable `NuxieDiagnostics` snapshot (versions, contract, status, error, feature metadata, observer counts) without leaking API keys. |
 | ConfigureAsync(NuxieOptions) | Shared asynchronous setup (`IosApiKey`, `AndroidApiKey`, `Environment`, `LogLevel`, `ExperiencesEnabled`, `Billing`); conflicting options require shutdown. |
@@ -19,8 +19,8 @@ Namespace `Nuxie.Unity`; `Nuxie.Client` implements `INuxieClient`. Configuration
 | RefreshFeaturesAsync() | Forces a fresh sync and returns all evaluated `FeatureAccess` entries. |
 | RestorePurchasesAsync() | Restored, NoPurchases or Failed. |
 | CanHandleWebClaimUrlAsync(url, claimQueryParameter) | Checks whether a URL carries a Nuxie Web2App `/r/<token>` or query claim link (safe to call before `ConfigureAsync`). |
-| HandleDeepLinkAsync(url, claimQueryParameter) | Redeems a Web2App claim URL if present and returns nullable `WebClaimRedemptionResult`. |
-| HandleIntentAsync(claimQueryParameter) | Android helper that inspects and redeems the current launch/resume Activity `Intent` (`null` on iOS). |
+| HandleDeepLinkAsync(url, claimQueryParameter) | Routes a Host-App preview link or redeems a Web2App claim URL; returns nullable `WebClaimRedemptionResult` for web claims. |
+| HandleIntentAsync(claimQueryParameter) | Android helper that inspects the current launch/resume Activity `Intent` for Host-App preview links or Web2App claims (`null` on iOS). |
 | RedeemWebClaimUrlAsync(url, claimQueryParameter) | Extracts and redeems a claim token from `url`, throwing `WebFunnelException` (`invalid_url`) if absent. |
 | RedeemWebClaimTokenAsync(token) | Redeems a raw claim token directly and returns `WebClaimRedemptionResult`. |
 | PrepareWebSessionAsync(WebSessionRequest) | Pre-stages an App-to-Web surface session (`WebSession`). |

@@ -1,0 +1,84 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "ai.nuxie",
+    "module": "nuxie-unity-bridge",
+    "version": "0.15.0"
+  },
+  "variants": [
+    {
+      "name": "releaseApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "nuxie-unity-bridge-0.15.0.aar",
+          "url": "nuxie-unity-bridge-0.15.0.aar",
+          "size": 174795,
+          "md5": "de8e980c486e76ec3e46c4cb538efc60",
+          "sha1": "f10d4c45179789d19a54ec49ee9273f122ba78a6",
+          "sha256": "9a14125761311a4b8d9ea159c6f96ea79ad8fe1e6e61fbf1a578c7bade41d760",
+          "sha512": "3bad23eea593acbb06bc516a891dede30f20da26532ae269e89275bf745e9a26f4f7286d9dcd65fbdc4a30061508fa053f180a90b52113d6caf3a94bd5e5ab2d"
+        }
+      ],
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        }
+      ]
+    },
+    {
+      "name": "releaseRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "nuxie-unity-bridge-0.15.0.aar",
+          "url": "nuxie-unity-bridge-0.15.0.aar",
+          "size": 174795,
+          "md5": "de8e980c486e76ec3e46c4cb538efc60",
+          "sha1": "f10d4c45179789d19a54ec49ee9273f122ba78a6",
+          "sha256": "9a14125761311a4b8d9ea159c6f96ea79ad8fe1e6e61fbf1a578c7bade41d760",
+          "sha512": "3bad23eea593acbb06bc516a891dede30f20da26532ae269e89275bf745e9a26f4f7286d9dcd65fbdc4a30061508fa053f180a90b52113d6caf3a94bd5e5ab2d"
+        }
+      ],
+      "dependencies": [
+        {
+          "group": "ai.nuxie",
+          "module": "nuxie-android",
+          "version": {
+            "requires": "0.2.0-e8edf8b787b6bdf921ddc78054feffdd58da9a65"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        }
+      ]
+    }
+  ]
+}

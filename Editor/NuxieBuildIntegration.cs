@@ -78,7 +78,7 @@ namespace Nuxie.Unity.Editor
             PackageFiles.CopyDirectory(Path.Combine(PackageFiles.Root,"Artifacts~/maven"),Path.Combine(root,"nuxie-maven"));
             var settings = Path.Combine(root,"settings.gradle");
             AppendOnce(settings,"// Nuxie repository", "\ndependencyResolutionManagement { repositories { maven { url uri(\"${rootDir}/nuxie-maven\") } } }\n");
-            AppendOnce(Path.Combine(path,"build.gradle"),"// Nuxie dependency", "\ndependencies { implementation 'ai.nuxie:nuxie-unity-bridge:0.14.0' }\n");
+            AppendOnce(Path.Combine(path,"build.gradle"),"// Nuxie dependency", "\ndependencies { implementation 'ai.nuxie:nuxie-unity-bridge:0.15.0' }\n");
         }
         private static void AppendOnce(string file,string marker,string contents)
         { var text = File.ReadAllText(file); if (!text.Contains(marker)) File.AppendAllText(file,"\n" + marker + contents); }
