@@ -1,0 +1,183 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "ai.nuxie",
+    "module": "nuxie-android",
+    "version": "0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.fragment",
+          "module": "fragment",
+          "version": {
+            "requires": "1.3.6"
+          }
+        },
+        {
+          "group": "com.android.billingclient",
+          "module": "billing",
+          "version": {
+            "requires": "9.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87.aar",
+          "url": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87.aar",
+          "size": 13144491,
+          "md5": "af0f459ded36ad5ad8e2280cb78e2873",
+          "sha1": "f0ea6b73e3725a8ed6d8728dd0e136b09557aabc",
+          "sha256": "6304e1c96225757fea32a7f7f71bb0abfd928bb5f4b1caa72db188ec08895c5b",
+          "sha512": "3b5cf17734ca27d9a7f00a0aa6b03351fea415df6ef12a934bf4e68a367d3dd3489a166526ca418115652ad8ffff8b4f27127ba0527cd5f7cafcf5309da98176"
+        }
+      ]
+    },
+    {
+      "name": "releaseRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.fragment",
+          "module": "fragment",
+          "version": {
+            "requires": "1.3.6"
+          }
+        },
+        {
+          "group": "com.android.billingclient",
+          "module": "billing",
+          "version": {
+            "requires": "9.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        },
+        {
+          "group": "androidx.sqlite",
+          "module": "sqlite-framework",
+          "version": {
+            "requires": "2.6.2"
+          }
+        },
+        {
+          "group": "androidx.browser",
+          "module": "browser",
+          "version": {
+            "requires": "1.8.0"
+          }
+        },
+        {
+          "group": "com.google.android.material",
+          "module": "material",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.7.2"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87.aar",
+          "url": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87.aar",
+          "size": 13144491,
+          "md5": "af0f459ded36ad5ad8e2280cb78e2873",
+          "sha1": "f0ea6b73e3725a8ed6d8728dd0e136b09557aabc",
+          "sha256": "6304e1c96225757fea32a7f7f71bb0abfd928bb5f4b1caa72db188ec08895c5b",
+          "sha512": "3b5cf17734ca27d9a7f00a0aa6b03351fea415df6ef12a934bf4e68a367d3dd3489a166526ca418115652ad8ffff8b4f27127ba0527cd5f7cafcf5309da98176"
+        }
+      ]
+    },
+    {
+      "name": "releaseSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87-sources.jar",
+          "url": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87-sources.jar",
+          "size": 784949,
+          "md5": "8e1cac08ab4c5dc6d54d00b7e31eeb83",
+          "sha1": "760349d6d50c80b5ab5913cf80c60c45658fdcf6",
+          "sha256": "e9c65c3ec8813046e6e4d984820f31ea7c349a1160b089c7c83bb98003c33660",
+          "sha512": "8b82c1ce3d6250f2c45048c452de76fb35d9575371cdd1e711c02c3b20519c76947472739145a6e4ca748d984baaad8841ea2bbe17321ad5c2bbd99510935274"
+        }
+      ]
+    },
+    {
+      "name": "releaseJavadocElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87-javadoc.jar",
+          "url": "nuxie-android-0.2.0-820f6f6f3c6879dcaff7d1753b6d79324a79ec87-javadoc.jar",
+          "size": 1368824,
+          "md5": "98bd645894413cfb228700dd4074524d",
+          "sha1": "117475ef40125a18f82c9861d8753c268acacce0",
+          "sha256": "dcb11e246d04206a0a32294f2f1e65fdfab98ffdfb220e3df22cd7d2ef3d5c3d",
+          "sha512": "c7d571c983ae37cd3cdb7cda3b12c2a986ec6172e7fd4508884e5605224503fdcca519c611ed55a302edd4f236711b8162c1dd05b570bb05d305c0a7db2fc640"
+        }
+      ]
+    }
+  ]
+}
