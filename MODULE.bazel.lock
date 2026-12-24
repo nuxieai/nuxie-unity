@@ -273,7 +273,7 @@
     "//scripts/bazel:native_artifacts.bzl%native_artifacts": {
       "general": {
         "bzlTransitiveDigest": "j0JYZ4LQMo77FLQD8Tut7fCizDfHQq9wawxSddafOsg=",
-        "usagesDigest": "G09qQT1dowMdilc6uhhGP0eAEDlHmrnUjQsyladMKkA=",
+        "usagesDigest": "NfJT2d6mhygKnlF4VCg7Qls6mvqyS0VlhabTS85mLcY=",
         "recordedInputs": [
           "REPO_MAPPING:,bridge_maven rules_jvm_external++maven+bridge_maven"
         ],
@@ -310,7 +310,7 @@
     "//scripts/bazel:nuget.bzl%unity_nuget": {
       "general": {
         "bzlTransitiveDigest": "oEyl65qrwuuimnVNz8Iu9ekrTnMr+6pCAgEqq7f8z0c=",
-        "usagesDigest": "HKIsHA2+gVO61PmqPNNAzuqYbuEWo0m7HdqWGq4HGrM=",
+        "usagesDigest": "4epGYaZHG7dogo5y+G8pPlhDeC7V3yQ+07UXoh82k/s=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_dotnet rules_dotnet+",
           "REPO_MAPPING:bazel_lib+,bazel_skylib bazel_skylib+",
@@ -600,7 +600,7 @@
     "@@rules_dotnet+//dotnet:extensions.bzl%dotnet": {
       "general": {
         "bzlTransitiveDigest": "uEHkcHo+qz0mZXMqN4Q7wBRkPontx/Bonzh6vyzfwyM=",
-        "usagesDigest": "WJiRQ/rJs2vNa3EILD73ZPE8hXV+pD7PmlfDVCsFJ4A=",
+        "usagesDigest": "fErCoAKvTR/jEIFRDOVJzneGqOiGeic0AFdAQInBx5U=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "dotnet_x86_64-apple-darwin": {
@@ -705,7 +705,7 @@
     "@@rules_kotlin+//src/main/starlark/core/repositories:bzlmod_setup.bzl%rules_kotlin_extensions": {
       "general": {
         "bzlTransitiveDigest": "1eDDuTFD39r/W+K8QY/4BN9y/SvxQjD9Z0bTSo8NWTM=",
-        "usagesDigest": "XzVZ9GLkTeAvUWxzsR4sxScSzYX6zgRXTgOCATyEZhE=",
+        "usagesDigest": "m+ZDcM0/5GEyADPSQAbsZM/aQVX7xUlr8+ORHuwGts8=",
         "recordedInputs": [
           "REPO_MAPPING:rules_kotlin+,bazel_tools bazel_tools"
         ],
