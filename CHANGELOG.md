@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0]
+
+- Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.15.0` (`e66aa593a13edb5033c68f7c0112d588ac16ce79`) and `nuxie-android` `0.15.0` (`e8edf8b787b6bdf921ddc78054feffdd58da9a65`), keeping the embedded `nux` `0.17.0` runtimes (`nux-apple-v0.17.0` / `nux-android-v0.17.0`, C-API ABI v5, `PRMP` v36) across iOS and Android.
+- Inherited native `0.15.0` updates from `nuxie-ios` and `nuxie-android`, including Host-App QR preview links with build gating and URL scheme discovery, retirement of `NuxieRuntimeMode.staging` / `pk_draft`, and Android API 23–25 dialog navigation bar scrim hardening.
+- Adapted the iOS (`Runtime/Plugins/iOS/NuxieUnityBridge.swift`) and Android (`Native~/Android/src/main/kotlin/ai/nuxie/unity/NuxieUnityBridge.kt`) `handleDeepLink` / `handleIntent` bridges for the native `NuxieDeepLinkResult?` return type so Host-App preview links route natively while web-claim links return `WebClaimRedemptionResult`.
+- Updated UPM/Gradle bridge packaging (`ai.nuxie:nuxie-unity-bridge:0.15.0`), Bazel module metadata, native sync fixtures, tests, and install documentation for `0.15.0`.
+
 ## [0.14.0]
 
 - Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.14.0` (`12540acde66275422ecb6579f76e158bf3fa1143`) and `nuxie-android` `0.14.0` (`820f6f6f3c6879dcaff7d1753b6d79324a79ec87`), adopting embedded `nux` `0.17.0` runtimes (`nux-apple-v0.17.0` / `nux-android-v0.17.0`, C-API ABI v5, zero legacy `.riv` runtime code) across iOS and Android.

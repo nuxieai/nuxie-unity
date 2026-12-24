@@ -229,8 +229,14 @@ public final class NuxieUnityBridge: NSObject {
             resolve(try encode(["result": NSNull()]))
             return
           }
-          let result = try await sdk.handleDeepLink(url, claimQueryParameter: param)
-          resolve(try encode(["result": nuxieNullable(result.map(webClaimRedemptionDictionary))]))
+          let deepLinkResult = try await sdk.handleDeepLink(url, claimQueryParameter: param)
+          let claimResult: WebClaimRedemptionResult?
+          if case .some(.webClaim(let claim)) = deepLinkResult {
+            claimResult = claim
+          } else {
+            claimResult = nil
+          }
+          resolve(try encode(["result": nuxieNullable(claimResult.map(webClaimRedemptionDictionary))]))
         case "handleIntent":
           _ = try object(arguments["options"])
           resolve(try encode(["result": NSNull()]))

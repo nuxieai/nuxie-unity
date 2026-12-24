@@ -248,13 +248,17 @@ class NuxieUnityBridge(activity: android.app.Activity, private val callback: Cal
   }
   private fun handleDeepLink(session: String, url: String, options: String, promise: Promise) = run(promise, session) {
     val param = JSONObject(options).nullableString("claimQueryParameter")
-    val result = runWebClaimOperation(session) { Nuxie.handleDeepLink(url, param) }
+    val result = runWebClaimOperation(session) {
+      (Nuxie.handleDeepLink(url, param) as? NuxieDeepLinkResult.WebClaim)?.result
+    }
     toJsonObject(mapOf("result" to result?.toWire())).toString()
   }
   private fun handleIntent(session: String, options: String, promise: Promise) = run(promise, session) {
     val activity = requireLiveActivity()
     val param = JSONObject(options).nullableString("claimQueryParameter")
-    val result = runWebClaimOperation(session) { Nuxie.handleIntent(activity.intent, param) }
+    val result = runWebClaimOperation(session) {
+      (Nuxie.handleIntent(activity.intent, param) as? NuxieDeepLinkResult.WebClaim)?.result
+    }
     toJsonObject(mapOf("result" to result?.toWire())).toString()
   }
   private fun redeemWebClaimUrl(session: String, url: String, options: String, promise: Promise) = run(promise, session) {
