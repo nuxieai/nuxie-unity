@@ -19,7 +19,7 @@ dependencies {
 }
 afterEvaluate {
     publishing {
-        publications { create<MavenPublication>("bridge") { from(components["release"]); groupId = "ai.nuxie"; artifactId = "nuxie-unity-bridge"; version = "0.15.0" } }
+        publications { create<MavenPublication>("bridge") { from(components["release"]); groupId = "ai.nuxie"; artifactId = "nuxie-unity-bridge"; version = "0.16.0" } }
         repositories { maven { name = "Package"; url = uri("../../.native/maven") } }
     }
 }
