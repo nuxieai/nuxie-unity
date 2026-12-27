@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0]
+
+- Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.16.0` (`2f59535ac2a631735a2bf490333f3da97afb5c7b`) and `nuxie-android` `0.16.0` (`69c6ac7827a9de7d72d0bd338c002b9dc53fd981`), adopting the embedded `nux` `0.18.0` runtimes (`nux-apple-v0.18.0` / `nux-android-v0.18.0`, `PRMP` v37 / wire v7 floor) across iOS and Android.
+- **Breaking standalone bundle format change (`PRMP` v36 → v37, wire v7):** Underlying `nuxie-ios` and `nuxie-android` `0.16.0` runtimes enforce a strict `PRMP` v37 / wire v7 floor for standalone `.nux` bundles. Rebuild standalone bundles with a `PRMP` v37-compatible `nux` compiler (`0.18.0+`), re-sign signed bundles, and increment the bundle `version` when anti-rollback protection is enabled.
+- Inherited native `0.16.0` (and `0.15.1`) updates from `nuxie-ios` and `nuxie-android`, including preview `Show` live-swap sync ordering and teardown serialization fixes, SDK custom data (`sdk_public_read`, `GET /v1/custom-data`) and signed customer identity proof runtime support, plus iOS `Scene3d`/Luau audio routing and `NuxMachine` component artboard and transition improvements.
+- Improved CI and native build preparation to reuse validated native SDK bundles across protected CI and release jobs, validate precise artifact variants, and recognize the Android producer lock in populated Maven outputs.
+- Updated UPM/Gradle bridge packaging (`ai.nuxie:nuxie-unity-bridge:0.16.0`), Bazel module metadata, native sync fixtures, tests, and install documentation for `0.16.0`.
+
 ## [0.15.0]
 
 - Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.15.0` (`e66aa593a13edb5033c68f7c0112d588ac16ce79`) and `nuxie-android` `0.15.0` (`e8edf8b787b6bdf921ddc78054feffdd58da9a65`), keeping the embedded `nux` `0.17.0` runtimes (`nux-apple-v0.17.0` / `nux-android-v0.17.0`, C-API ABI v5, `PRMP` v36) across iOS and Android.
