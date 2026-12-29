@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0]
+
+- Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.17.0` (`a1f1b651e87fc5359ae095d2613b06e14ead2bc4`) and `nuxie-android` `0.17.0` (`691dc594c63e2cdbc14d55647574a49a57aea374`), advancing the embedded runtime to `nux` `0.19.0` (`nux-apple-v0.19.0` / `nux-android-v0.19.0`, strict `PRMP` v44 / wire v8 floor, named slots & `has_slot`, `match` variant destructuring, resource `retry`, `append` list mutations, anchored overlays & declarative focus) across iOS and Android.
+- **Breaking standalone bundle format change (`PRMP` v37 → v44, wire v8):** Underlying `nuxie-ios` and `nuxie-android` `0.17.0` runtimes enforce a strict `PRMP` v44 / wire v8 floor for standalone `.nux` bundles. Rebuild standalone bundles with a `PRMP` v44-compatible `nux` compiler (`0.19.0+`), re-sign signed bundles, and increment the bundle `version` when anti-rollback protection is enabled.
+- Inherited native `0.17.0` updates from `nuxie-ios` and `nuxie-android`, including Wave 6B anchored overlay hit-test yielding / declarative focus & blur plumbing, native presentation settlement (`nux_machine_presentation_settled`), iOS store ownership recovery fix, and Android custom-data SQLite resilience fixes.
+- Updated UPM/Gradle bridge packaging (`ai.nuxie:nuxie-unity-bridge:0.17.0`), Bazel module metadata, native sync fixtures, tests, and install documentation for `0.17.0`.
+
 ## [0.16.0]
 
 - Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.16.0` (`2f59535ac2a631735a2bf490333f3da97afb5c7b`) and `nuxie-android` `0.16.0` (`69c6ac7827a9de7d72d0bd338c002b9dc53fd981`), adopting the embedded `nux` `0.18.0` runtimes (`nux-apple-v0.18.0` / `nux-android-v0.18.0`, `PRMP` v37 / wire v7 floor) across iOS and Android.
