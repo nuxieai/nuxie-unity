@@ -1,0 +1,143 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "ai.nuxie",
+    "module": "nuxie-android",
+    "version": "0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.fragment",
+          "module": "fragment",
+          "version": {
+            "requires": "1.3.6"
+          }
+        },
+        {
+          "group": "com.android.billingclient",
+          "module": "billing",
+          "version": {
+            "requires": "9.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
+          "url": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
+          "size": 14316155,
+          "md5": "79bd8dadbc3597829591ea313df19340",
+          "sha1": "8bd652bc773c9569b576370ec792b2fbd50347c2",
+          "sha256": "d9e35ee9d797eb00809f66e5d03e2adcff741a743f4446d5fb7cf09f52164040",
+          "sha512": "2f7a0092300f03fcd04f721dbf0b6b7020705bf568ffa062079b141763904518f9f3d301f03b9691ac4c8b1f442f200d4b678fe274ec55a9449de2bff7fe4025"
+        }
+      ]
+    },
+    {
+      "name": "releaseRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.fragment",
+          "module": "fragment",
+          "version": {
+            "requires": "1.3.6"
+          }
+        },
+        {
+          "group": "com.android.billingclient",
+          "module": "billing",
+          "version": {
+            "requires": "9.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        },
+        {
+          "group": "androidx.sqlite",
+          "module": "sqlite-framework",
+          "version": {
+            "requires": "2.6.2"
+          }
+        },
+        {
+          "group": "androidx.browser",
+          "module": "browser",
+          "version": {
+            "requires": "1.8.0"
+          }
+        },
+        {
+          "group": "com.google.android.material",
+          "module": "material",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.7.2"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
+          "url": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
+          "size": 14316155,
+          "md5": "79bd8dadbc3597829591ea313df19340",
+          "sha1": "8bd652bc773c9569b576370ec792b2fbd50347c2",
+          "sha256": "d9e35ee9d797eb00809f66e5d03e2adcff741a743f4446d5fb7cf09f52164040",
+          "sha512": "2f7a0092300f03fcd04f721dbf0b6b7020705bf568ffa062079b141763904518f9f3d301f03b9691ac4c8b1f442f200d4b678fe274ec55a9449de2bff7fe4025"
+        }
+      ]
+    }
+  ]
+}
