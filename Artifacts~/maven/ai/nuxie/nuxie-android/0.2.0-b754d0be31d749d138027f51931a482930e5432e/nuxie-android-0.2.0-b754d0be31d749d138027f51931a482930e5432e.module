@@ -3,7 +3,7 @@
   "component": {
     "group": "ai.nuxie",
     "module": "nuxie-android",
-    "version": "0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374",
+    "version": "0.2.0-b754d0be31d749d138027f51931a482930e5432e",
     "attributes": {
       "org.gradle.status": "release"
     }
@@ -50,13 +50,13 @@
       ],
       "files": [
         {
-          "name": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
-          "url": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
-          "size": 14316155,
-          "md5": "79bd8dadbc3597829591ea313df19340",
-          "sha1": "8bd652bc773c9569b576370ec792b2fbd50347c2",
-          "sha256": "d9e35ee9d797eb00809f66e5d03e2adcff741a743f4446d5fb7cf09f52164040",
-          "sha512": "2f7a0092300f03fcd04f721dbf0b6b7020705bf568ffa062079b141763904518f9f3d301f03b9691ac4c8b1f442f200d4b678fe274ec55a9449de2bff7fe4025"
+          "name": "nuxie-android-0.2.0-b754d0be31d749d138027f51931a482930e5432e.aar",
+          "url": "nuxie-android-0.2.0-b754d0be31d749d138027f51931a482930e5432e.aar",
+          "size": 14606828,
+          "md5": "56c17f538e9ba10778c613aa586ac6e1",
+          "sha1": "c6313438f03765f8fc08882d1fbb815ea361bea6",
+          "sha256": "41860e77efad8173f4a3198513d51272abb8fdf7a5810bbcbd68125511545dba",
+          "sha512": "c56868788db7d946f0cb4a977ef0da349e3fb6d8e0892ed4710c0176dc81da717def94670d91afcf10f96301bf1154c87bf5d63c52630cb06fa918623dceddde"
         }
       ]
     },
@@ -129,13 +129,13 @@
       ],
       "files": [
         {
-          "name": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
-          "url": "nuxie-android-0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374.aar",
-          "size": 14316155,
-          "md5": "79bd8dadbc3597829591ea313df19340",
-          "sha1": "8bd652bc773c9569b576370ec792b2fbd50347c2",
-          "sha256": "d9e35ee9d797eb00809f66e5d03e2adcff741a743f4446d5fb7cf09f52164040",
-          "sha512": "2f7a0092300f03fcd04f721dbf0b6b7020705bf568ffa062079b141763904518f9f3d301f03b9691ac4c8b1f442f200d4b678fe274ec55a9449de2bff7fe4025"
+          "name": "nuxie-android-0.2.0-b754d0be31d749d138027f51931a482930e5432e.aar",
+          "url": "nuxie-android-0.2.0-b754d0be31d749d138027f51931a482930e5432e.aar",
+          "size": 14606828,
+          "md5": "56c17f538e9ba10778c613aa586ac6e1",
+          "sha1": "c6313438f03765f8fc08882d1fbb815ea361bea6",
+          "sha256": "41860e77efad8173f4a3198513d51272abb8fdf7a5810bbcbd68125511545dba",
+          "sha512": "c56868788db7d946f0cb4a977ef0da349e3fb6d8e0892ed4710c0176dc81da717def94670d91afcf10f96301bf1154c87bf5d63c52630cb06fa918623dceddde"
         }
       ]
     }

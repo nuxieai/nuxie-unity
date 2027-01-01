@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>ai.nuxie</groupId>
   <artifactId>nuxie-android</artifactId>
-  <version>0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374</version>
+  <version>0.2.0-b754d0be31d749d138027f51931a482930e5432e</version>
   <packaging>aar</packaging>
   <name>Nuxie Android SDK</name>
   <description>Native Android Experiences, Journeys, and Features for Nuxie.</description>

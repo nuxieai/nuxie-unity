@@ -3,7 +3,7 @@
   "component": {
     "group": "ai.nuxie",
     "module": "nuxie-unity-bridge",
-    "version": "0.17.0"
+    "version": "0.18.0"
   },
   "variants": [
     {
@@ -17,8 +17,8 @@
       },
       "files": [
         {
-          "name": "nuxie-unity-bridge-0.17.0.aar",
-          "url": "nuxie-unity-bridge-0.17.0.aar",
+          "name": "nuxie-unity-bridge-0.18.0.aar",
+          "url": "nuxie-unity-bridge-0.18.0.aar",
           "size": 174795,
           "md5": "de8e980c486e76ec3e46c4cb538efc60",
           "sha1": "f10d4c45179789d19a54ec49ee9273f122ba78a6",
@@ -47,8 +47,8 @@
       },
       "files": [
         {
-          "name": "nuxie-unity-bridge-0.17.0.aar",
-          "url": "nuxie-unity-bridge-0.17.0.aar",
+          "name": "nuxie-unity-bridge-0.18.0.aar",
+          "url": "nuxie-unity-bridge-0.18.0.aar",
           "size": 174795,
           "md5": "de8e980c486e76ec3e46c4cb538efc60",
           "sha1": "f10d4c45179789d19a54ec49ee9273f122ba78a6",
@@ -61,7 +61,7 @@
           "group": "ai.nuxie",
           "module": "nuxie-android",
           "version": {
-            "requires": "0.2.0-691dc594c63e2cdbc14d55647574a49a57aea374"
+            "requires": "0.2.0-b754d0be31d749d138027f51931a482930e5432e"
           }
         },
         {
