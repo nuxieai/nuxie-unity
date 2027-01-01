@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.0]
+
+- Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.18.0` (`793ca4daec7762de51340d12e3a9f39d74137728`) and `nuxie-android` `0.18.0` (`b754d0be31d749d138027f51931a482930e5432e`), advancing the embedded runtime to `nux` `0.20.0` (`nux-apple-v0.20.0` / `nux-android-v0.20.0`, `26d4eb69370589345adfd748b0766772d41bbe01`) across iOS and Android.
+- Inherited native `0.18.0` updates from `nuxie-ios` and `nuxie-android`: TalkBack semantic accessibility for engine-drawn Android Experiences, live-synthesized Luau audio (`Audio.start(...)`) on Android via AAudio/AudioTrack, Wave A `passiveStoreSync` coexistence & Wave E sync migration directives, and `nux` `0.20.0` rendering/Primer improvements.
+- Updated UPM/Gradle bridge packaging (`ai.nuxie:nuxie-unity-bridge:0.18.0`), Bazel module metadata, native sync fixtures, tests, and install documentation for `0.18.0`.
+
 ## [0.17.0]
 
 - Bumped wrapper version and native pins (`NATIVE-PINS.json`) to `nuxie-ios` `0.17.0` (`a1f1b651e87fc5359ae095d2613b06e14ead2bc4`) and `nuxie-android` `0.17.0` (`691dc594c63e2cdbc14d55647574a49a57aea374`), advancing the embedded runtime to `nux` `0.19.0` (`nux-apple-v0.19.0` / `nux-android-v0.19.0`, strict `PRMP` v44 / wire v8 floor, named slots & `has_slot`, `match` variant destructuring, resource `retry`, `append` list mutations, anchored overlays & declarative focus) across iOS and Android.
